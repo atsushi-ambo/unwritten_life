@@ -408,3 +408,27 @@ test("annual cards name the layoff and the automatic hire in consecutive years",
   assert.equal(hireCard.children.find((n) => n.tag === "h3").textContent, "次の仕事が決まった");
   assert.match(hireCard.textContent, /勤務先：次の仕事を探している → 新しい勤務先/);
 });
+
+test("step button, faster speeds (4x/8x), and ArrowRight/KeyN advance years smoothly", () => {
+  const h = harness();
+  h.choose();
+  h.$("timeline-speed").value = "4";
+  h.$("timeline-speed").handlers.change();
+  assert.equal(h.timer.ms, 1500);
+  assert.equal(h.stored.get("unwritten-life:timeline-speed"), "4");
+  h.$("timeline-speed").value = "8";
+  h.$("timeline-speed").handlers.change();
+  assert.equal(h.timer.ms, 750);
+  assert.equal(h.stored.get("unwritten-life:timeline-speed"), "8");
+  h.$("timeline-step").handlers.click();
+  assert.equal(h.$("journey-years").children.length, 1);
+  assert.equal(h.$("timeline-progress").value, 1);
+  const arrow = { code: "ArrowRight", target: { closest: () => null }, preventDefault() { this.prevented = true; } };
+  h.context.document.handlers.keydown(arrow);
+  assert.equal(arrow.prevented, true);
+  assert.equal(h.$("journey-years").children.length, 2);
+  const nextKey = { code: "KeyN", target: { closest: () => null }, preventDefault() { this.prevented = true; } };
+  h.context.document.handlers.keydown(nextKey);
+  assert.equal(nextKey.prevented, true);
+  assert.equal(h.$("journey-years").children.length, 3);
+});

@@ -14,6 +14,7 @@ import {
   decisionId,
   choiceForecast,
   payTypeLabel,
+  switchPayStatsForAge,
   branchReview,
   rewindTo,
   displayIntention,
@@ -336,6 +337,7 @@ function stat(label, value, unit, delta, metric) {
   line.append(node("span", label, "stat-name"), amount);
   el.append(line);
   if (metric !== undefined) {
+    el.dataset.tier = metric >= 65 ? "high" : metric >= 30 ? "mid" : "low";
     const bar = node("progress");
     bar.max = 100;
     bar.value = metric;
@@ -861,6 +863,7 @@ function renderRevealedStatus() {
     $(id).title = caption + (state.history.length
       ? `（${delta ? `${delta > 0 ? "+" : "−"}${nf.format(Math.abs(delta))}万円 / 前年比` : "前年とほぼ同じ"}）` : "");
   }
+  if (typeof renderRpgStage === "function") renderRpgStage(state);
 }
 function timelineSentences(text = "") {
   return (text.replace(/選んだ方針は「[^」]*」。?/gu, "").match(/[^。！？\n]+[。！？]?/gu) ?? [])
@@ -1013,6 +1016,13 @@ function renderTimelineControls() {
   $("timeline-pause").textContent = timelinePaused ? "再開" : "一時停止";
   $("timeline-pause").setAttribute("aria-pressed", String(timelinePaused));
   $("timeline-speed").value = String(timelineSpeed);
+  if ($("timeline-step")) $("timeline-step").disabled = !revealing;
+  if ($("timeline-progress") && lastJourney?.entries?.length) {
+    $("timeline-progress").max = lastJourney.entries.length;
+    $("timeline-progress").value = revealing
+      ? Math.max(0, timelineShown - (game.history.length - lastJourney.entries.length))
+      : lastJourney.entries.length;
+  }
   $("timeline-status").textContent = revealing
     ? `${timelineShown > game.history.length - lastJourney.entries.length ? `${game.history[timelineShown - 1].year}年まで表示 · ` : ""}${timelineShown - (game.history.length - lastJourney.entries.length)} / ${lastJourney.entries.length}年${timelinePaused ? " · 一時停止中" : " · 年月が流れています"}`
     : lastJourney?.stopReason || `ここまでの年月を振り返り、${directionSpan(game)}の方針を選べます。`;
@@ -1053,25 +1063,28 @@ function renderDirectionReview() {
   panel.append(heading, node("p", headline.length ? headline.join(" / ") : "この期間の指標の記録が不足しています。詳細に残っている記録を確認できます。", "direction-highlight"),
     node("p", "期間全体の変化です。景気や偶然のできごとも含みます。", "field-note"), details);
 }
+function revealNextYear() {
+  if (!timelineRevealing()) return;
+  clearTimeout(timelineTimer);
+  const reading = timelineReadingAnchor();
+  const row = appendTimelineYear(game.history[timelineShown], timelineShown);
+  timelineShown++;
+  updateBook();
+  renderRevealedStatus();
+  if (timelineRevealing()) {
+    renderTimelineControls();
+    scrollTimelineTo(row);
+    scheduleYear();
+  } else {
+    renderGame();
+    scrollTimelineTo($("direction-review").hidden ? $("event-card") : $("direction-review"));
+  }
+  restoreTimelineReading(reading);
+}
 function scheduleYear() {
   clearTimeout(timelineTimer);
   if (timelinePaused || !timelineRevealing()) return;
-  timelineTimer = setTimeout(() => {
-    const reading = timelineReadingAnchor();
-    const row = appendTimelineYear(game.history[timelineShown], timelineShown);
-    timelineShown++;
-    updateBook();
-    renderRevealedStatus();
-    if (timelineRevealing()) {
-      renderTimelineControls();
-      scrollTimelineTo(row);
-      scheduleYear();
-    } else {
-      renderGame();
-      scrollTimelineTo($("direction-review").hidden ? $("event-card") : $("direction-review"));
-    }
-    restoreTimelineReading(reading);
-  }, 6000 / timelineSpeed);
+  timelineTimer = setTimeout(revealNextYear, 6000 / timelineSpeed);
 }
 function toggleTimelinePause() {
   if (!timelineRevealing()) return;
@@ -1146,11 +1159,20 @@ $("timeline-follow").addEventListener("click", () => {
     ? $("journey-years").firstElementChild ?? $("timeline")
     : $("direction-review").hidden ? $("event-card") : $("direction-review"), true);
 });
+const TIMELINE_SPEEDS = new Set(["1", "2", "4", "8"]);
 let timelineSpeed = 1;
-try { if (localStorage.getItem("unwritten-life:timeline-speed") === "2") timelineSpeed = 2; } catch {}
+try {
+  const savedSpeed = localStorage.getItem("unwritten-life:timeline-speed");
+  if (TIMELINE_SPEEDS.has(savedSpeed)) timelineSpeed = Number(savedSpeed);
+} catch {}
 $("timeline-pause").addEventListener("click", toggleTimelinePause);
+$("timeline-step").addEventListener("click", () => {
+  if (!timelineRevealing()) return;
+  revealNextYear();
+});
 $("timeline-speed").addEventListener("change", () => {
-  timelineSpeed = $("timeline-speed").value === "2" ? 2 : 1;
+  const v = $("timeline-speed").value;
+  timelineSpeed = TIMELINE_SPEEDS.has(v) ? Number(v) : 1;
   try { localStorage.setItem("unwritten-life:timeline-speed", String(timelineSpeed)); } catch {}
   scheduleYear();
 });
@@ -1167,11 +1189,19 @@ $("journey-next").addEventListener("click", () => {
   restoreTimelineReading(reading);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.code !== "Space" || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
     !timelineRevealing() || document.querySelector("dialog[open]") ||
     event.target.closest("input, textarea, select, button, [contenteditable]")) return;
-  event.preventDefault();
-  toggleTimelinePause();
+  if (event.code === "Space") {
+    event.preventDefault();
+    toggleTimelinePause();
+  } else if (event.code === "ArrowRight" || event.code === "KeyN") {
+    event.preventDefault();
+    revealNextYear();
+  } else if (event.code === "KeyS") {
+    event.preventDefault();
+    $("journey-next").click?.();
+  }
 });
 function appendChoiceForecast(container, decision) {
   // Legacy unconfigured career cards open a form; the destination is not yet known.
@@ -1182,8 +1212,41 @@ function appendChoiceForecast(container, decision) {
   const forecast = choiceForecast(game, decision);
   const odds = node("small", forecast.successText, "choice-odds");
   if (forecast.chance !== null) odds.dataset.probability = String(forecast.chance);
-  container.append(odds, node("small", forecast.riskText, "choice-risk"),
-    node("small", forecast.note, "choice-odds-note"));
+  container.append(odds, node("small", forecast.riskText, "choice-risk"));
+  if (forecast.chance !== null) {
+    const meter = node("div", undefined, "choice-meter");
+    meter.setAttribute?.("aria-hidden", "true");
+    const fill = node("span", undefined, "choice-meter-fill");
+    const pct = Math.max(0, Math.min(100, Math.round(forecast.chance * 100)));
+    if (fill.style) fill.style.width = `${pct}%`;
+    fill.dataset.tier = pct >= 60 ? "high" : pct >= 35 ? "mid" : "low";
+    meter.append(fill);
+    container.append(meter);
+  }
+  if (forecast.workRisks) {
+    const pills = node("div", undefined, "choice-risk-pills");
+    const r = forecast.workRisks;
+    if (r.mentalLeave > 0) {
+      const m = node("span", `メンタル休職 ${(r.mentalLeave * 100).toFixed(1)}%/年`,
+        `risk-pill${r.mentalLeave >= 0.015 ? " is-high" : r.mentalLeave >= 0.01 ? " is-caution" : ""}`);
+      pills.append(m);
+    }
+    if (r.layoff > 0) {
+      pills.append(node("span", `人員整理 ${(r.layoff * 100).toFixed(1)}%/年`,
+        `risk-pill${r.layoff >= 0.015 ? " is-caution" : ""}`));
+    }
+    if (r.scout >= 0.05) {
+      pills.append(node("span", `スカウト ${(r.scout * 100).toFixed(1)}%/年`, "risk-pill is-good"));
+    }
+    if (r.switchAgeStats) {
+      const s = r.switchAgeStats;
+      pills.append(node("span",
+        `転職統計(${s.label})：増${Math.round(s.up * 100)}% / 同${Math.round(s.flat * 100)}% / 減${Math.round(s.down * 100)}%`,
+        "risk-pill is-stat"));
+    }
+    if (pills.childElementCount) container.append(pills);
+  }
+  container.append(node("small", forecast.note, "choice-odds-note"));
 }
 function renderCareActions() {
   const container = $("career-actions");
@@ -1392,6 +1455,7 @@ function renderGame() {
         game.era,
         game.payTypeFrom,
         game.switchPayFrom,
+        game.switchPayAgeFrom,
       );
       showGame(true);
     });
@@ -1566,6 +1630,205 @@ function renderGame() {
     button.disabled = generating || revealing;
   persist();
   restoreTimelineReading(reading);
+}
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+function renderRpgStage(state) {
+  const host = $("rpg-stage");
+  if (!host || typeof document?.createElementNS !== "function") return;
+  const last = state.history.at(-1);
+  const onLeave = Boolean(last?.incident?.leave || last?.incident?.id === "leaveContinues");
+  const w = worldEnabled(state) ? worldAt(state) : null;
+  const mood = state.ended || state.retired ? "sunset"
+    : w?.shock?.id === "conflict" || w?.shock?.id === "disaster" ? "dusk"
+    : w?.economy?.id === "downturn" || w?.company?.id === "pressure" ? "cloudy"
+    : w?.economy?.id === "expansion" ? "clear" : "mild";
+  const sky = {
+    clear: ["#6eaed1", "#98cde0", "#cce8ed"],
+    mild: ["#7ea9c2", "#a8c7d6", "#d8e9e1"],
+    cloudy: ["#6b7e8f", "#8a9ba8", "#b3c0c7"],
+    dusk: ["#7c514a", "#b07458", "#dfa975"],
+    sunset: ["#475a80", "#9e6f6b", "#ebb977"],
+  }[mood];
+  const sceneKind = state.ended || state.retired ? "retired"
+    : onLeave ? "leave"
+    : state.employer.kind === "seeking" ? "seeking"
+    : state.employer.kind === "venture" ? "venture"
+    : state.employer.companyType === "large" ? "large"
+    : state.employer.companyType === "public" ? "public" : "office";
+  const stageLabel = {
+    retired: "キャリアの区切り",
+    leave: "休養・回復のとき",
+    seeking: "次の道を探す",
+    venture: "自分の事業",
+    large: "大きな職場で働く",
+    public: "公共・地域の仕事",
+    office: "いまの職場で働く",
+  }[sceneKind];
+  const header = node("div", undefined, "rpg-stage-head");
+  header.append(
+    node("span", `YEAR ${state.year} · AGE ${state.age}`),
+    node("span", `${stageLabel}${w ? ` / ${w.economy.label}` : ""}`),
+  );
+  const svg = svgEl("svg", {
+    class: "rpg-scene-svg",
+    viewBox: "0 0 280 88",
+    "aria-hidden": "true",
+    "shape-rendering": "crispEdges",
+  });
+  // Stepped pixel sky
+  svg.append(
+    svgEl("rect", { x: 0, y: 0, width: 280, height: 20, fill: sky[0] }),
+    svgEl("rect", { x: 0, y: 20, width: 280, height: 20, fill: sky[1] }),
+    svgEl("rect", { x: 0, y: 40, width: 280, height: 16, fill: sky[2] }),
+  );
+  // Sun / clouds
+  if (mood === "clear" || mood === "sunset") {
+    svg.append(
+      svgEl("rect", { x: 236, y: 10, width: 12, height: 12, fill: mood === "sunset" ? "#f5b867" : "#fff1a8" }),
+      svgEl("rect", { x: 234, y: 12, width: 16, height: 8, fill: mood === "sunset" ? "#f5b867" : "#fff1a8" }),
+    );
+  }
+  const cloudColor = mood === "cloudy" ? "#cfd8dc" : mood === "dusk" ? "#e8c4a0" : "#fffbed";
+  svg.append(
+    svgEl("path", { d: "M24 12h16v4h4v4H20v-4h4zM148 16h20v4h4v4h-28v-4h4z", fill: cloudColor }),
+  );
+  // Ground & sandy path
+  svg.append(
+    svgEl("rect", { x: 0, y: 56, width: 280, height: 32, fill: "#7fae72" }),
+    svgEl("rect", { x: 0, y: 66, width: 280, height: 14, fill: "#e5cc8b" }),
+    svgEl("path", { d: "M12 72h8v2h-8zM56 74h8v2h-8zM122 72h8v2h-8zM176 74h8v2h-8zM242 72h8v2h-8z", fill: "#c1a66e" }),
+  );
+  // Pixel trees in background
+  const drawTree = (x, y) => {
+    svg.append(
+      svgEl("rect", { x: x + 6, y: y + 14, width: 4, height: 8, fill: "#725647" }),
+      svgEl("path", { d: `M${x + 4} ${y}h8v4h4v10H${x}V${y + 4}h4z`, fill: "#285d48" }),
+      svgEl("rect", { x: x + 4, y: y + 4, width: 8, height: 6, fill: "#43835a" }),
+    );
+  };
+  drawTree(8, 38);
+  drawTree(96, 40);
+  drawTree(256, 38);
+  // Career location building on the left
+  if (sceneKind === "large") {
+    svg.append(
+      svgEl("rect", { x: 34, y: 12, width: 44, height: 48, fill: "#38566b" }),
+      svgEl("rect", { x: 38, y: 8, width: 36, height: 4, fill: "#263d50" }),
+      svgEl("rect", { x: 54, y: 2, width: 2, height: 6, fill: "#f5d483" }),
+      svgEl("path", { d: "M40 18h6v6h-6zM52 18h6v6h-6zM64 18h6v6h-6zM40 28h6v6h-6zM52 28h6v6h-6zM64 28h6v6h-6zM40 38h6v6h-6zM52 38h6v6h-6zM64 38h6v6h-6z", fill: "#a3d4d1" }),
+      svgEl("rect", { x: 50, y: 50, width: 12, height: 10, fill: "#172f48" }),
+    );
+  } else if (sceneKind === "venture") {
+    svg.append(
+      svgEl("rect", { x: 36, y: 28, width: 42, height: 32, fill: "#fff0c2" }),
+      svgEl("path", { d: "M32 28h50v-6h-6v-4H38v4h-6z", fill: "#c86545" }),
+      svgEl("rect", { x: 70, y: 10, width: 2, height: 12, fill: "#584b45" }),
+      svgEl("rect", { x: 72, y: 10, width: 10, height: 6, fill: "#f5d483" }),
+      svgEl("rect", { x: 42, y: 36, width: 12, height: 10, fill: "#568ea0" }),
+      svgEl("rect", { x: 60, y: 42, width: 10, height: 18, fill: "#584b45" }),
+    );
+  } else if (sceneKind === "public") {
+    svg.append(
+      svgEl("rect", { x: 34, y: 28, width: 48, height: 32, fill: "#e6e2cf" }),
+      svgEl("path", { d: "M30 28h56v-4H78v-4H66v-4H50v4H38v4h-8z", fill: "#4c7770" }),
+      svgEl("rect", { x: 54, y: 20, width: 8, height: 8, fill: "#fffbed" }),
+      svgEl("rect", { x: 57, y: 22, width: 2, height: 4, fill: "#203b43" }),
+      svgEl("rect", { x: 42, y: 40, width: 8, height: 10, fill: "#568ea0" }),
+      svgEl("rect", { x: 66, y: 40, width: 8, height: 10, fill: "#568ea0" }),
+      svgEl("rect", { x: 53, y: 46, width: 10, height: 14, fill: "#35564b" }),
+    );
+  } else if (sceneKind === "seeking") {
+    svg.append(
+      svgEl("rect", { x: 56, y: 34, width: 4, height: 28, fill: "#735d46" }),
+      svgEl("path", { d: "M42 36h28v6H42zM48 44h26v6H48z", fill: "#fff0c2" }),
+      svgEl("rect", { x: 46, y: 38, width: 12, height: 2, fill: "#203b43" }),
+      svgEl("rect", { x: 54, y: 46, width: 14, height: 2, fill: "#a04a32" }),
+    );
+  } else if (sceneKind === "leave") {
+    drawTree(34, 34);
+    drawTree(64, 36);
+    svg.append(
+      svgEl("rect", { x: 46, y: 52, width: 24, height: 4, fill: "#8c6548" }),
+      svgEl("rect", { x: 48, y: 56, width: 4, height: 6, fill: "#584b45" }),
+      svgEl("rect", { x: 64, y: 56, width: 4, height: 6, fill: "#584b45" }),
+    );
+  } else {
+    svg.append(
+      svgEl("rect", { x: 36, y: 24, width: 40, height: 36, fill: "#d8dec8" }),
+      svgEl("rect", { x: 34, y: 20, width: 44, height: 6, fill: "#4c7770" }),
+      svgEl("path", { d: "M42 30h8v8h-8zM62 30h8v8h-8zM42 42h8v8h-8z", fill: "#568ea0" }),
+      svgEl("rect", { x: 60, y: 46, width: 10, height: 14, fill: "#35564b" }),
+    );
+  }
+  // Home on the right (bigger if owned)
+  const own = state.housing === "own";
+  svg.append(
+    svgEl("rect", { x: 196, y: own ? 28 : 34, width: own ? 44 : 34, height: own ? 32 : 26, fill: "#fff0c2" }),
+    svgEl("path", { d: own ? "M192 28h52v-6h-6v-4h-6v-4h-28v4h-6v4h-6z" : "M192 34h42v-6h-6v-4h-30v4h-6z", fill: own ? "#b75b46" : "#6c877d" }),
+    svgEl("rect", { x: 204, y: 40, width: 8, height: 8, fill: "#568ea0" }),
+    svgEl("rect", { x: own ? 222 : 216, y: 46, width: 8, height: 14, fill: "#584b45" }),
+  );
+  // Family sprites beside home
+  if (state.family?.partner) {
+    svg.append(
+      svgEl("rect", { x: 180, y: 50, width: 6, height: 6, fill: "#f4d4a0" }),
+      svgEl("rect", { x: 180, y: 48, width: 6, height: 3, fill: "#4b3832" }),
+      svgEl("rect", { x: 178, y: 56, width: 10, height: 8, fill: "#4c7770" }),
+    );
+  }
+  const kids = Math.min(3, state.family?.childAges?.length ?? 0);
+  for (let k = 0; k < kids; k++) {
+    const kx = 242 + k * 9;
+    svg.append(
+      svgEl("rect", { x: kx, y: 54, width: 4, height: 4, fill: "#f4d4a0" }),
+      svgEl("rect", { x: kx - 1, y: 58, width: 6, height: 6, fill: "#f5d483" }),
+    );
+  }
+  // Player traveler sprite in center
+  const px = 132, py = 46;
+  svg.append(
+    svgEl("rect", { x: px, y: py + 24, width: 16, height: 3, fill: "#658e61" }),
+    svgEl("path", { d: `M${px + 4} ${py}h8v4h4v6H${px}v-6h4z`, fill: "#263d50" }),
+    svgEl("rect", { x: px + 4, y: py + 6, width: 8, height: 8, fill: "#f4d4a0" }),
+    svgEl("rect", { x: px, y: py + 14, width: 16, height: 8, fill: onLeave ? "#6c877d" : "#cb6849" }),
+    svgEl("rect", { x: px + 4, y: py + 22, width: 4, height: 4, fill: "#263d50" }),
+    svgEl("rect", { x: px + 10, y: py + 22, width: 4, height: 4, fill: "#263d50" }),
+    svgEl("rect", { x: px, y: py + 14, width: 4, height: 8, fill: "#f7bc65" }),
+  );
+  // State badges on character (sparkle for high skill, sweat for low health, book for learning)
+  if (state.skill >= 65 && !onLeave) {
+    svg.append(svgEl("path", { d: `M${px + 20} ${py - 2}h2v2h2v2h-2v2h-2v-2h-2v-2h2z`, fill: "#f5d483" }));
+  }
+  if (state.health < 30 || onLeave) {
+    svg.append(svgEl("path", { d: `M${px - 4} ${py + 4}h2v4h-2zM${px - 5} ${py + 6}h4v2h-4z`, fill: "#7ec8e3" }));
+  }
+  if (["learn", "studyDaily"].includes(last?.choice)) {
+    svg.append(svgEl("rect", { x: px + 16, y: py + 14, width: 6, height: 6, fill: "#fffbed" }));
+  }
+  // Bottom RPG live strip with mini career map
+  const foot = node("div", undefined, "rpg-stage-foot");
+  const treatment = state.decisions.length >= (state.payTypeFrom ?? 0) ? payTypeLabel(state.employer) : "";
+  const rank = inCompany(state) && state.position?.rank && state.position.rank !== "unspecified"
+    ? ` · ${RANKS[state.position.rank].label}` : "";
+  foot.append(node("span",
+    `${state.employer.name}${rank}${treatment ? ` · ${treatment}` : ""}`,
+    "rpg-stage-caption"));
+  const tiles = careerMap(state);
+  if (tiles.length) {
+    const mini = node("div", undefined, "rpg-mini-map");
+    mini.setAttribute("aria-label", "直近のキャリアマップ");
+    for (const tile of tiles.slice(-12)) {
+      const dot = node("span", CAREER_STATES[tile.state].symbol, `rpg-mini-tile state-${tile.state}`);
+      dot.title = `${tile.year}年(${tile.age}歳) ${CAREER_STATES[tile.state].label}`;
+      mini.append(dot);
+    }
+    foot.append(mini);
+  }
+  host.replaceChildren(header, svg, foot);
 }
 function aiReady() {
   return Boolean(!serverStale && !aiTesting && aiState?.ready && (!aiState.cloud || hosted || cloudConsented));
@@ -1868,6 +2131,7 @@ $("undo-button").addEventListener("click", () => {
     game.era,
     game.payTypeFrom,
     game.switchPayFrom,
+    game.switchPayAgeFrom,
   );
   const reached = new Set(careerMilestones(game).map((m) => m.id));
   game.reflections = Object.fromEntries(Object.entries(reflections).filter(([id]) => reached.has(id)));
@@ -2267,6 +2531,21 @@ function renderCareerOffers() {
         (game.decisions.length >= (game.switchPayFrom ?? 0) ? "実際の転職では、年収が1割以上増えた人が29%、1割以上減った人が22%です（厚生労働省 令和6年雇用動向調査）。" : "")
       : careerError || "AIが、あなたの経験・関心・暮らしから4つの道を考えます。";
   if (careerGenerating || !generated) return;
+  if (typeof switchPayStatsForAge === "function" && game.decisions.length >= (game.switchPayFrom ?? 0)) {
+    const s = switchPayStatsForAge(game.age);
+    const statBox = node("div", undefined, "switch-age-stats");
+    const upPct = Math.round(s.up * 100), flatPct = Math.round(s.flat * 100), downPct = Math.round(s.down * 100);
+    statBox.append(node("p", `【公的統計の目安】${s.label}の転職後賃金変動（令和6年雇用動向調査）`, "switch-age-title"));
+    const bar = node("div", undefined, "switch-age-bar");
+    bar.setAttribute?.("aria-hidden", "true");
+    for (const [cls, pct] of [["up", upPct], ["flat", flatPct], ["down", downPct]]) {
+      const seg = node("span", undefined, `switch-age-seg is-${cls}`);
+      if (seg.style) seg.style.width = `${pct}%`;
+      bar.append(seg);
+    }
+    statBox.append(bar, node("p", `増加 ${upPct}% · 変わらない ${flatPct}% · 減少 ${downPct}%（個人の結果を予測するものではありません）`, "field-note"));
+    container.append(statBox);
+  }
   const offers = generated.options.map((o) => ({
         label: o.label,
         company: o.id === "switch" ? o.decision.name : game.employer.name,
