@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, advance, decodeSave, encodeSave, replay, rewindTo, compareWorlds, switchPayChange, MAX_AGE } from '../public/engine.js';
+import { createGame, advance, decodeSave, encodeSave, replay, rewindTo, compareWorlds, switchPayChange, switchPayStatsForAge, choiceForecast, incidentRates, MAX_AGE } from '../public/engine.js';
 import { simulationProfile } from '../scripts/simulate-life-realism.mjs';
 import { measureWorkLife } from '../scripts/simulate-switch-pay.mjs';
 
@@ -47,4 +47,58 @@ test('switch pay boundary survives save, replay, rewind and comparison and rejec
     assert.throws(() => encodeSave({ ...g, switchPayFrom: invalid }));
     assert.throws(() => decodeSave(JSON.stringify({ ...save, switchPayFrom: invalid })));
   }
+});
+
+test('age-stratified switch pay follows the 2024 labour survey age brackets', () => {
+  const young = switchPayStatsForAge(23);
+  const mid = switchPayStatsForAge(37);
+  const senior = switchPayStatsForAge(62);
+  assert.equal(young.label, '20〜24歳');
+  assert.ok(young.up > 0.5 && young.down < 0.18);
+  assert.ok(mid.up > 0.44 && mid.down < 0.26);
+  assert.ok(senior.up < 0.15 && senior.down > 0.6);
+
+  const drawsYoung = Array.from({ length: 5000 }, (_, k) => switchPayChange((k + 0.5) / 5000, 23));
+  const drawsSenior = Array.from({ length: 5000 }, (_, k) => switchPayChange((k + 0.5) / 5000, 62));
+  const upShare = (arr) => arr.filter((r) => r > 0.01).length / arr.length;
+  const downShare = (arr) => arr.filter((r) => r < -0.01).length / arr.length;
+  assert.ok(Math.abs(upShare(drawsYoung) - young.up) < 0.02);
+  assert.ok(Math.abs(downShare(drawsYoung) - young.down) < 0.02);
+  assert.ok(Math.abs(upShare(drawsSenior) - senior.up) < 0.02);
+  assert.ok(Math.abs(downShare(drawsSenior) - senior.down) < 0.02);
+});
+
+test('switchPayAgeFrom boundary preserves older saves and survives roundtrip', () => {
+  const move = { id: 'switch', target: 'custom', name: '合成勤務先', role: 'tech', companyType: 'small' };
+  const fresh = createGame(simulationProfile({ age: 61 }), 'steady', 7919);
+  const saved = JSON.parse(encodeSave(advance(fresh, move)));
+  delete saved.switchPayAgeFrom;
+  const old = decodeSave(JSON.stringify(saved));
+  assert.equal(old.switchPayAgeFrom, 1);
+
+  let g = createGame(simulationProfile({ age: 35 }), 'steady', 42, ...Array(22).fill(0), 'standard', 0, 0, 5);
+  g = advance(advance(g, 'rest'), 'rest');
+  assert.deepEqual(decodeSave(encodeSave(g)), g);
+  assert.equal(rewindTo(g, 1).switchPayAgeFrom, 5);
+  for (const world of compareWorlds(g)) assert.equal(world.switchPayAgeFrom, 5);
+  const raw = JSON.parse(encodeSave(g));
+  for (const invalid of [-1, MAX_AGE + 1, 1.5, null]) {
+    assert.throws(() => createGame(simulationProfile({ age: 35 }), 'steady', 42, ...Array(22).fill(0), 'standard', 0, 0, invalid));
+    assert.throws(() => encodeSave({ ...g, switchPayAgeFrom: invalid }));
+    assert.throws(() => decodeSave(JSON.stringify({ ...raw, switchPayAgeFrom: invalid })));
+  }
+});
+
+test('choiceForecast exposes workRisks matching engine incidentRates and age switch stats', () => {
+  const g = createGame(simulationProfile({ age: 32 }), 'steady', 42);
+  const focusForecast = choiceForecast(g, 'focus');
+  const rates = incidentRates(g, 'focus', g.employer);
+  assert.ok(focusForecast.workRisks);
+  assert.ok(Math.abs(focusForecast.workRisks.mentalLeave - ((rates.burnout ?? 0) + (rates.harassment ?? 0) / 6)) < 1e-9);
+  assert.ok(Math.abs(focusForecast.workRisks.layoff - (rates.layoff ?? 0)) < 1e-9);
+  assert.equal(focusForecast.workRisks.switchAgeStats, null);
+
+  const move = { id: 'switch', target: 'custom', name: '自社プロダクト社', role: 'tech', companyType: 'large', workModel: 'product' };
+  const switchForecast = choiceForecast(g, move);
+  assert.equal(switchForecast.workRisks.switchAgeStats.label, '30〜34歳');
 });

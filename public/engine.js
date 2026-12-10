@@ -140,6 +140,7 @@ export const payRealism = (g) => g.decisions.length >= (g.payRealismFrom ?? 0);
 export const lifeRealism = (g) => g.decisions.length >= (g.lifeRealismFrom ?? 0);
 export const careerOffers = (g) => g.decisions.length >= (g.offersFrom ?? 0);
 export const switchPay = (g) => g.decisions.length >= (g.switchPayFrom ?? 0);
+export const switchPayAge = (g) => g.decisions.length >= (g.switchPayAgeFrom ?? 0);
 // MHLW 雇用動向調査 2024 (令和6年, 概況 p.13): of people who changed jobs, 29.4%
 // earned 10%+ more, 11.1% up to 10% more, 28.4% the same, 7.7% up to 10% less
 // and 21.7% 10%+ less; the unreported 1.7% joins the top band. A draw maps to those bands; measured by
@@ -151,13 +152,55 @@ const SWITCH_PAY_BANDS = Object.freeze([
   [0.689, 0.01, 0.1],
   [1, 0.1, 0.35],
 ]);
-export function switchPayChange(u) {
+// MHLW 令和6年雇用動向調査 年齢階級別・転職入職者の賃金変動状況（増加・減少・変わらない）.
+// Within up/down, 10%+ vs under-10% uses the survey's overall split (29.4/40.5 and 21.7/29.4).
+const SWITCH_PAY_AGE_TABLE = Object.freeze([
+  { maxAge: 24, label: "20〜24歳", up: 0.505, down: 0.168 },
+  { maxAge: 29, label: "25〜29歳", up: 0.463, down: 0.292 },
+  { maxAge: 34, label: "30〜34歳", up: 0.461, down: 0.242 },
+  { maxAge: 39, label: "35〜39歳", up: 0.455, down: 0.243 },
+  { maxAge: 44, label: "40〜44歳", up: 0.459, down: 0.29 },
+  { maxAge: 49, label: "45〜49歳", up: 0.464, down: 0.238 },
+  { maxAge: 54, label: "50〜54歳", up: 0.39, down: 0.282 },
+  { maxAge: 59, label: "55〜59歳", up: 0.274, down: 0.366 },
+  { maxAge: 120, label: "60歳以上", up: 0.136, down: 0.609 },
+]);
+const SWITCH_UP10_RATIO = 29.4 / 40.5;
+const SWITCH_DOWN10_RATIO = 21.7 / 29.4;
+export function switchPayStatsForAge(age) {
+  const row = SWITCH_PAY_AGE_TABLE.find((entry) => age <= entry.maxAge) ?? SWITCH_PAY_AGE_TABLE.at(-1);
+  const flat = Math.max(0, 1 - row.up - row.down);
+  return {
+    label: row.label,
+    up: row.up,
+    flat,
+    down: row.down,
+    up10: row.up * SWITCH_UP10_RATIO,
+    down10: row.down * SWITCH_DOWN10_RATIO,
+  };
+}
+function switchPayBandsForAge(age) {
+  const s = switchPayStatsForAge(age);
+  const d10 = s.down10;
+  const dAll = s.down;
+  const flatEnd = dAll + s.flat;
+  const uSmallEnd = flatEnd + (s.up - s.up10);
+  return [
+    [d10, -0.3, -0.1],
+    [dAll, -0.1, -0.02],
+    [flatEnd, -0.01, 0.01],
+    [uSmallEnd, 0.01, 0.1],
+    [1, 0.1, 0.35],
+  ];
+}
+export function switchPayChange(u, age = undefined) {
+  const bands = typeof age === "number" ? switchPayBandsForAge(age) : SWITCH_PAY_BANDS;
   let low = 0;
-  for (const [cut, from, to] of SWITCH_PAY_BANDS) {
+  for (const [cut, from, to] of bands) {
     if (u < cut) return from + ((u - low) / (cut - low)) * (to - from);
     low = cut;
   }
-  return SWITCH_PAY_BANDS.at(-1)[2];
+  return bands.at(-1)[2];
 }
 export const familyMoney = (g) => g.decisions.length >= (g.familyFrom ?? 0);
 // Mean of worldAt().growth over seeds, years and employers (steady scenario).
@@ -1044,6 +1087,7 @@ export function createGame(
   era = "standard",
   payTypeFrom = 0,
   switchPayFrom = 0,
+  switchPayAgeFrom = 0,
 ) {
   const p = validateProfile(profile);
   if (
@@ -1117,7 +1161,8 @@ export function createGame(
     oddsFrom > MAX_AGE ||
     !Number.isInteger(lifeEventsFrom) || lifeEventsFrom < 0 || lifeEventsFrom > MAX_AGE ||
     !Number.isInteger(payTypeFrom) || payTypeFrom < 0 || payTypeFrom > MAX_AGE ||
-    !Number.isInteger(switchPayFrom) || switchPayFrom < 0 || switchPayFrom > MAX_AGE
+    !Number.isInteger(switchPayFrom) || switchPayFrom < 0 || switchPayFrom > MAX_AGE ||
+    !Number.isInteger(switchPayAgeFrom) || switchPayAgeFrom < 0 || switchPayAgeFrom > MAX_AGE
   )
     fail();
   const cash = Math.max(p.savings, 0) - p.stocks,
@@ -1153,6 +1198,7 @@ export function createGame(
     lifeEventsFrom,
     payTypeFrom,
     switchPayFrom,
+    switchPayAgeFrom,
     studyHours: 0,
     family: {
       partner: p.partner === "partner",
@@ -2027,9 +2073,22 @@ export function choiceForecast(g, rawDecision) {
     ...(g.employer.kind === "seeking" && ["rest", "recover", "careLeave"].includes(choice)
       ? ["この1年は仕事探しを休む"] : []),
   ];
+  const rates = worldEnabled(g) && g.decisions.length >= g.incidentFrom && !onMentalLeave(g)
+    ? incidentRates(g, choice, employer)
+    : null;
+  const workRisks = rates
+    ? {
+        mentalLeave: (rates.burnout ?? 0) + (rates.harassment ?? 0) / 6,
+        layoff: rates.layoff ?? 0,
+        difficultBoss: rates.difficultBoss ?? 0,
+        scout: rates.scout ?? 0,
+        switchAgeStats: choice === "switch" && switchPay(g) ? switchPayStatsForAge(g.age) : null,
+      }
+    : null;
   return { chance, label, setback, reemployment, successText,
     riskText: `リスク・負担：${burdens.join(" / ") || "暮らしや収支は別の出来事でも変わります"}`,
-    note: `${reemployment ? `別の再就職抽選 ${percent(reemployment)}。` : ""}ゲーム内の仮定。初年度のみ。別の出来事による変化や、5年間の成果を保証する数値ではありません。` };
+    note: `${reemployment ? `別の再就職抽選 ${percent(reemployment)}。` : ""}ゲーム内の仮定。初年度のみ。別の出来事による変化や、5年間の成果を保証する数値ではありません。`,
+    workRisks };
 }
 
 function yearlyOutcome(g, choice, employer, decision = null) {
@@ -3849,7 +3908,9 @@ export function advance(g, rawDecision) {
       : 1;
   const transitionIncome =
     (choice === "startup" ? 0.3 + randomAt(g.seed, i, 22) * 0.55 : 1) * rehire *
-    (choice === "switch" && switchPay(g) ? 1 + switchPayChange(randomAt(g.seed, i, 7)) : 1);
+    (choice === "switch" && switchPay(g)
+      ? 1 + switchPayChange(randomAt(g.seed, i, 7), switchPayAge(g) ? g.age : undefined)
+      : 1);
   const careRestore = familyMoney(g) && i - 1 >= g.familyFrom ? 1 : world &&
     (i < g.careLeaveSalaryFrom || g.salary > 0 || previousLeaveSalary !== undefined) &&
     decisionId(g.decisions.at(-1)) === "careLeave" ? 1 / 0.85 : 1;
@@ -4290,6 +4351,7 @@ export function replay(
   era = "standard",
   payTypeFrom = 0,
   switchPayFrom = 0,
+  switchPayAgeFrom = 0,
 ) {
   if (
     !Array.isArray(decisions) ||
@@ -4329,6 +4391,7 @@ export function replay(
     era,
     payTypeFrom,
     switchPayFrom,
+    switchPayAgeFrom,
   );
   for (let i = 0; i < decisions.length; i++) {
     if (g.ended) {
@@ -4393,6 +4456,7 @@ export function compareWorlds(g) {
       g.era,
       g.payTypeFrom,
       g.switchPayFrom,
+      g.switchPayAgeFrom,
     ),
   );
 }
@@ -4452,7 +4516,8 @@ export function encodeSave(g) {
     g.oddsFrom > MAX_AGE ||
     !Number.isInteger(g.lifeEventsFrom) || g.lifeEventsFrom < 0 || g.lifeEventsFrom > MAX_AGE ||
     !Number.isInteger(g.payTypeFrom) || g.payTypeFrom < 0 || g.payTypeFrom > MAX_AGE ||
-    !Number.isInteger(g.switchPayFrom) || g.switchPayFrom < 0 || g.switchPayFrom > MAX_AGE
+    !Number.isInteger(g.switchPayFrom) || g.switchPayFrom < 0 || g.switchPayFrom > MAX_AGE ||
+    !Number.isInteger(g.switchPayAgeFrom) || g.switchPayAgeFrom < 0 || g.switchPayAgeFrom > MAX_AGE
   )
     fail();
   const value = JSON.stringify({
@@ -4481,6 +4546,7 @@ export function encodeSave(g) {
     lifeEventsFrom: g.lifeEventsFrom,
     payTypeFrom: g.payTypeFrom,
     switchPayFrom: g.switchPayFrom,
+    switchPayAgeFrom: g.switchPayAgeFrom,
     profile: g.profile,
     scenario: g.scenario,
     era: g.era ?? "standard",
@@ -4573,6 +4639,8 @@ export function decodeSave(value) {
       : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
     Object.hasOwn(d, "switchPayFrom") ? d.switchPayFrom
       : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
+    Object.hasOwn(d, "switchPayAgeFrom") ? d.switchPayAgeFrom
+      : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
   );
   if (Object.hasOwn(d, "directionBlocks"))
     game.directionBlocks = validateDirectionBlocks(d.directionBlocks, game.decisions.length);
@@ -4624,7 +4692,7 @@ function branchState(g, step, includeScene = false) {
     g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom, g.careerEndFrom,
     g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom, g.reemploymentPayFrom,
     g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom,
-    g.directionBlocks?.filter(([, end]) => end <= step), g.era, g.payTypeFrom, g.switchPayFrom);
+    g.directionBlocks?.filter(([, end]) => end <= step), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom);
 }
 
 export function rewindTo(g, step) {
