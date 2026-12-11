@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, advance, decodeSave, encodeSave, replay, rewindTo, compareWorlds, switchPayChange, switchPayStatsForAge, choiceForecast, incidentRates, MAX_AGE } from '../public/engine.js';
+import { createGame, advance, decodeSave, encodeSave, replay, rewindTo, compareWorlds, switchPayChange, switchPayStatsForAge, choiceForecast, incidentRates, careerSnapshotOdds, compareEmployerTraits, MAX_AGE } from '../public/engine.js';
 import { simulationProfile } from '../scripts/simulate-life-realism.mjs';
 import { measureWorkLife } from '../scripts/simulate-switch-pay.mjs';
 
@@ -101,4 +101,29 @@ test('choiceForecast exposes workRisks matching engine incidentRates and age swi
   const move = { id: 'switch', target: 'custom', name: '自社プロダクト社', role: 'tech', companyType: 'large', workModel: 'product' };
   const switchForecast = choiceForecast(g, move);
   assert.equal(switchForecast.workRisks.switchAgeStats.label, '30〜34歳');
+});
+
+test('careerSnapshotOdds reports live probabilities matching incidentRates and tracks promotion eligibility', () => {
+  const g = createGame(simulationProfile({ age: 30, health: 28 }), 'steady', 42);
+  const snap = careerSnapshotOdds(g);
+  const rates = incidentRates(g, 'focus', g.employer);
+  assert.ok(snap.workSuccess > 0 && snap.workSuccess < 1);
+  assert.ok(Math.abs(snap.mentalLeave - ((rates.burnout ?? 0) + (rates.harassment ?? 0) / 6)) < 1e-9);
+  assert.ok(Math.abs(snap.layoff - (rates.layoff ?? 0)) < 1e-9);
+  assert.ok(Math.abs(snap.scout - (rates.scout ?? 0)) < 1e-9);
+  assert.equal(snap.switchAgeStats.label, '30〜34歳');
+  assert.ok(snap.yearsToOfferEligible >= 0);
+});
+
+test('compareEmployerTraits compares pay ceiling, stability, and mental load between employers', () => {
+  const services = { workModel: 'services', companyType: 'small' };
+  const productLarge = { workModel: 'product', companyType: 'large' };
+  const publicOrg = { workModel: 'public', companyType: 'public' };
+  const toProduct = compareEmployerTraits(services, productLarge);
+  assert.equal(toProduct.pay, 'up');
+  assert.equal(toProduct.load, 'lighter');
+  const toPublic = compareEmployerTraits(services, publicOrg);
+  assert.equal(toPublic.pay, 'down');
+  assert.equal(toPublic.stability, 'up');
+  assert.equal(toPublic.load, 'lighter');
 });

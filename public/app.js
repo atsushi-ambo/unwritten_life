@@ -15,6 +15,8 @@ import {
   choiceForecast,
   payTypeLabel,
   switchPayStatsForAge,
+  careerSnapshotOdds,
+  compareEmployerTraits,
   branchReview,
   rewindTo,
   displayIntention,
@@ -918,7 +920,14 @@ function timelineHeading(entry, index) {
 }
 function appendTimelineYear(h, index, target = $("journey-years")) {
   const before = game.history[index - 1] ?? createGame(game.profile, game.scenario, game.seed, ...Array(22).fill(0), game.era, 0);
-  const row = node("article", undefined, "journey-year");
+  const toneClass = h.incident?.tone === "hard" || h.outcome?.kind === "failure" || h.outcome?.kind === "closed"
+    ? " is-tone-hard"
+    : h.outcome?.promotion || h.incident?.tone === "good" || h.incident?.id === "scout" || h.incident?.id === "promotionOffer"
+      ? " is-tone-good"
+      : ["switch", "startup", "opportunity"].includes(h.choice)
+        ? " is-tone-move"
+        : "";
+  const row = node("article", undefined, `journey-year${toneClass}`);
   row.dataset.year = h.year;
   row.tabIndex = -1;
   row.append(
@@ -1341,6 +1350,7 @@ function renderGame() {
     ),
     stat("その他の借入", money(game.debt), "万円"),
   );
+  const oddsPanel = renderCareerOddsPanel(game);
   $("stats").replaceChildren(
     stat("仕事とAIのスキル", String(Math.round(game.skill)), "/100", change("skill"), game.skill),
     stat(
@@ -1364,6 +1374,7 @@ function renderGame() {
       change("freedom"),
       game.freedom,
     ),
+    oddsPanel,
     breakdown,
   );
   const worldPanel = $("world-context");
@@ -1788,17 +1799,36 @@ function renderRpgStage(state) {
       svgEl("rect", { x: kx - 1, y: 58, width: 6, height: 6, fill: "#f5d483" }),
     );
   }
-  // Player traveler sprite in center
+  // Player traveler sprite in center (hair and attire evolve with age & rank)
   const px = 132, py = 46;
+  const hairColor = state.age >= 60 ? "#a8b5bd" : state.age >= 45 ? "#4a5c68" : "#263d50";
+  const seniorRank = inCompany(state) && ["manager", "specialist", "director", "principal"].includes(state.position?.rank);
+  const coatColor = onLeave ? "#6c877d" : seniorRank ? "#365670" : "#cb6849";
   svg.append(
     svgEl("rect", { x: px, y: py + 24, width: 16, height: 3, fill: "#658e61" }),
-    svgEl("path", { d: `M${px + 4} ${py}h8v4h4v6H${px}v-6h4z`, fill: "#263d50" }),
+    svgEl("path", { d: `M${px + 4} ${py}h8v4h4v6H${px}v-6h4z`, fill: hairColor }),
     svgEl("rect", { x: px + 4, y: py + 6, width: 8, height: 8, fill: "#f4d4a0" }),
-    svgEl("rect", { x: px, y: py + 14, width: 16, height: 8, fill: onLeave ? "#6c877d" : "#cb6849" }),
+    svgEl("rect", { x: px, y: py + 14, width: 16, height: 8, fill: coatColor }),
     svgEl("rect", { x: px + 4, y: py + 22, width: 4, height: 4, fill: "#263d50" }),
     svgEl("rect", { x: px + 10, y: py + 22, width: 4, height: 4, fill: "#263d50" }),
     svgEl("rect", { x: px, y: py + 14, width: 4, height: 8, fill: "#f7bc65" }),
   );
+  // RPG event bubble above character for notable incidents / promotions
+  const bubble = last?.incident?.id === "scout" || last?.incident?.id === "promotionOffer"
+    ? { bg: "#f5d483", fg: "#172f48", mark: "!" }
+    : last?.incident?.tone === "hard"
+      ? { bg: "#d95b43", fg: "#fffbed", mark: "!" }
+      : last?.outcome?.promotion || last?.incident?.tone === "good"
+        ? { bg: "#4a8c63", fg: "#fffbed", mark: "★" }
+        : null;
+  if (bubble) {
+    svg.append(
+      svgEl("rect", { x: px + 2, y: py - 18, width: 12, height: 11, fill: bubble.bg }),
+      svgEl("rect", { x: px + 6, y: py - 7, width: 4, height: 3, fill: bubble.bg }),
+      svgEl("rect", { x: px + 7, y: py - 16, width: 2, height: 5, fill: bubble.fg }),
+      svgEl("rect", { x: px + 7, y: py - 10, width: 2, height: 2, fill: bubble.fg }),
+    );
+  }
   // State badges on character (sparkle for high skill, sweat for low health, book for learning)
   if (state.skill >= 65 && !onLeave) {
     svg.append(svgEl("path", { d: `M${px + 20} ${py - 2}h2v2h2v2h-2v2h-2v-2h-2v-2h2z`, fill: "#f5d483" }));
@@ -1829,6 +1859,41 @@ function renderRpgStage(state) {
     foot.append(mini);
   }
   host.replaceChildren(header, svg, foot);
+}
+let careerOddsOpen = false;
+function renderCareerOddsPanel(state) {
+  const details = node("details", undefined, "career-odds-panel");
+  details.open = careerOddsOpen;
+  details.addEventListener("toggle", () => { careerOddsOpen = details.open; });
+  details.append(node("summary", "いまのキャリア確率・統計"));
+  const snap = careerSnapshotOdds(state);
+  const pct = (n) => `${(n * 100).toFixed(1)}%`;
+  const list = node("dl", undefined, "odds-grid");
+  const addRow = (k, v, cls = "") => {
+    const row = node("div", undefined, cls);
+    row.append(node("dt", k), node("dd", v));
+    list.append(row);
+  };
+  if (snap.workSuccess !== null) addRow("仕事の成果率（基準）", pct(snap.workSuccess));
+  if (snap.onLeave) {
+    addRow("現在の状態", "休職中（回復・復帰の抽選）", "is-caution");
+  } else {
+    if (snap.mentalLeave > 0)
+      addRow("メンタル休職リスク", `${pct(snap.mentalLeave)} / 年`,
+        snap.mentalLeave >= 0.015 ? "is-high" : snap.mentalLeave >= 0.01 ? "is-caution" : "");
+    if (snap.layoff > 0)
+      addRow("人員整理リスク", `${pct(snap.layoff)} / 年`, snap.layoff >= 0.015 ? "is-caution" : "");
+    if (snap.scout > 0)
+      addRow("スカウト受信", `${pct(snap.scout)} / 年`, "is-good");
+    if (snap.promotionOffer > 0)
+      addRow("上司からの昇進打診", `${pct(snap.promotionOffer)} / 年`, "is-good");
+    else if (snap.yearsToOfferEligible !== null && snap.yearsToOfferEligible > 0)
+      addRow("昇進打診の目安", `あと約${snap.yearsToOfferEligible}年`);
+  }
+  const s = snap.switchAgeStats;
+  addRow(`転職統計（${s.label}）`, `増${Math.round(s.up * 100)}% / 同${Math.round(s.flat * 100)}% / 減${Math.round(s.down * 100)}%`);
+  details.append(list, node("p", "ゲームの仮定と公的統計の目安です（個人予測ではありません）。", "field-note"));
+  return details;
 }
 function aiReady() {
   return Boolean(!serverStale && !aiTesting && aiState?.ready && (!aiState.cloud || hosted || cloudConsented));
@@ -2570,6 +2635,17 @@ function renderCareerOffers() {
       const note = node("small", treatment);
       note.title = "ゲーム上の待遇タイプ。実在企業の評価ではありません";
       button.append(note);
+    }
+    if (typeof compareEmployerTraits === "function" && game.decisions.length >= game.payTypeFrom && offer.decision.id === "switch") {
+      const diff = compareEmployerTraits(game.employer, offer.decision);
+      const chips = node("div", undefined, "choice-risk-pills");
+      if (diff.pay === "up") chips.append(node("span", "給与上限 ↑現職より高め", "risk-pill is-good"));
+      else if (diff.pay === "down") chips.append(node("span", "給与上限 ↓やや低め", "risk-pill is-caution"));
+      if (diff.stability === "up") chips.append(node("span", "雇用安定 ↑高め", "risk-pill is-good"));
+      else if (diff.stability === "down") chips.append(node("span", "雇用安定 ↓変動あり", "risk-pill is-caution"));
+      if (diff.load === "lighter") chips.append(node("span", "メンタル負担 ↓軽め", "risk-pill is-good"));
+      else if (diff.load === "heavier") chips.append(node("span", "メンタル負担 ↑重め", "risk-pill is-high"));
+      if (chips.childElementCount) button.append(chips);
     }
     button.addEventListener("click", () => {
       if (revision !== currentRevision || generating) return;
