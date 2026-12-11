@@ -1794,6 +1794,43 @@ export function payTypeLabel(employer) {
   const mark = (n) => ["×", "△", "○", "◎", "◎"][n - 1];
   return `給与${mark(type.stars.pay)} 安定${mark(type.stars.stability)} ゆとり${mark(type.stars.load)}`;
 }
+export function compareEmployerTraits(currentEmployer = {}, candidateEmployer = {}) {
+  const cur = payType(currentEmployer), next = payType(candidateEmployer);
+  const diff = (a, b, eps = 0.015) => (b - a > eps ? "up" : a - b > eps ? "down" : "same");
+  const loadDiff = next.load - cur.load;
+  return {
+    pay: diff(cur.pay, next.pay),
+    // Lower stability factor means lower layoff risk (safer = "up").
+    stability: diff(next.stability, cur.stability),
+    // Lower load factor means lighter mental health strain.
+    load: loadDiff < -0.015 ? "lighter" : loadDiff > 0.015 ? "heavier" : "same",
+  };
+}
+export function careerSnapshotOdds(g) {
+  const retired = g.retired || g.ended || g.age >= g.profile.retirementAge;
+  const leave = onMentalLeave(g);
+  const rates = worldEnabled(g) && g.decisions.length >= g.incidentFrom && !leave
+    ? incidentRates(g, "focus", g.employer)
+    : {};
+  const level = RANKS[g.position?.rank]?.level ?? 0;
+  const minStage = [3, 3, 4][level] ?? 99;
+  const yearsToOfferEligible = inCompany(g) && nextRank(g.position?.rank)
+    ? Math.max(0, Math.max(minStage - (g.year - g.position.since), 2 - (g.year - g.position.joined)))
+    : null;
+  return {
+    workSuccess: !retired && !leave && g.employer.kind !== "seeking" ? workSuccessChance(g, g.employer, "focus") : null,
+    mentalLeave: (rates.burnout ?? 0) + (rates.harassment ?? 0) / 6,
+    harassment: rates.harassment ?? 0,
+    layoff: rates.layoff ?? 0,
+    scout: rates.scout ?? 0,
+    promotionOffer: rates.promotionOffer ?? 0,
+    yearsToOfferEligible,
+    switchAgeStats: switchPayStatsForAge(g.age),
+    payType: payType(g.employer),
+    payTypeLabel: g.decisions.length >= (g.payTypeFrom ?? 0) ? payTypeLabel(g.employer) : "",
+    onLeave: leave,
+  };
+}
 export function incidentRates(g, choice, employer = g.employer, outcome = null) {
   const working =
     !g.retired && g.age < g.profile.retirementAge && choice !== "retire" &&

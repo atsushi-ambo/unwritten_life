@@ -2560,9 +2560,79 @@ dialog p, dialog li { font-size: 14px; }
 .switch-age-seg.is-flat { background: #c5c9b8; }
 .switch-age-seg.is-down { background: #b34e2f; }
 
+/* Live career odds & statistics dashboard in sidebar */
+.career-odds-panel {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  background: var(--white);
+}
+.career-odds-panel > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.odds-grid {
+  margin: 10px 0 6px;
+  font-size: 12px;
+}
+.odds-grid > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.odds-grid > div:last-child { border-bottom: 0; }
+.odds-grid dt { color: var(--muted); }
+.odds-grid dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.odds-grid > div.is-good dd { color: var(--green); }
+.odds-grid > div.is-caution dd { color: #8c5a08; }
+.odds-grid > div.is-high dd { color: #a32615; }
+
+/* Timeline card tone accents & RPG recap highlight */
+.journey-year.is-tone-good {
+  border-left: 5px solid var(--green);
+  background: #f9fbf2;
+}
+.journey-year.is-tone-hard {
+  border-left: 5px solid var(--accent);
+  background: #fdf6f1;
+}
+.journey-year.is-tone-move {
+  border-left: 5px solid #466680;
+  background: #f5f8fa;
+}
+.timeline-keys {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 11px;
+}
+.direction-review:not([hidden]) {
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  border: 3px solid var(--window);
+  border-top: 6px solid var(--gold);
+  background: var(--white);
+  box-shadow: var(--pixel-shadow);
+}
+.direction-review .direction-highlight {
+  font-weight: 700;
+  font-size: 15px;
+  margin: 6px 0;
+}
+
 @media (max-width: 640px) {
   .rpg-stage { padding: 8px; }
   .rpg-stage-head { font-size: 10px; }
   .rpg-mini-tile { width: 16px; height: 16px; font-size: 9px; }
   .choice-meter { max-width: 100%; }
+  .timeline-keys { display: none; }
 }
