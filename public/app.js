@@ -1911,12 +1911,12 @@ function renderAI() {
     : !ready
       ? "AIが未接続です。「AIの接続」から使うAIを選んでください。"
       : aiState.subscription
-        ? `サブスク：${aiState.provider === "codex-cli" ? "Codex CLI" : "Claude Code"} / ${aiState.model} · ${aiState.calls}回（暴走防止上限 ${aiState.requestCap}回）`
+        ? `サブスク：${({ "codex-cli": "Codex CLI", "claude-cli": "Claude Code", "agy-cli": "Antigravity CLI" })[aiState.provider] ?? aiState.provider} / ${aiState.model} · ${aiState.calls}回（暴走防止上限 ${aiState.requestCap}回）`
         : local ? `PC内：${aiState.provider} / ${aiState.model} · ${aiState.calls}/${aiState.requestCap}回（API課金なし）`
         : `${local ? "PC内" : "クラウド"}：${aiState.provider} / ${aiState.model} · ${aiState.calls}/${aiState.requestCap}回 · 見積り予約 $${aiState.reservedUSD.toFixed(4)} / $${aiState.usdCap}${hosted ? "（累計）" : ""}`;
   $("ai-setup-banner").classList.toggle("is-ready", ready);
   $("ai-setup-status").textContent = serverStale ? staleNotice : ready
-    ? `✓ AI接続済み：${aiState.subscription ? (aiState.provider === "codex-cli" ? "Codex CLI" : "Claude Code") : aiState.provider} / ${aiState.model}`
+    ? `✓ AI接続済み：${aiState.subscription ? (({ "codex-cli": "Codex CLI", "claude-cli": "Claude Code", "agy-cli": "Antigravity CLI" })[aiState.provider] ?? aiState.provider) : aiState.provider} / ${aiState.model}`
     : hosted
       ? "OpenAIの接続準備ができていません。少し待って再読み込みしてください。"
       : "はじめる前に、場面と選択肢をつくるAIを接続してください。";
@@ -3020,7 +3020,7 @@ async function refreshModels() {
   const rev = ++modelListRevision,
     provider = $("ai-provider").value;
   const local = ["ollama", "lmstudio"].includes(provider);
-  const subscription = ["codex-cli", "claude-cli"].includes(provider);
+  const subscription = ["codex-cli", "claude-cli", "agy-cli"].includes(provider);
   $("subscription-note").hidden = !subscription;
   $("api-cost-note").hidden = local || subscription || !provider;
   for (const id of ["ai-base-url", "ai-key", "ai-input-rate", "ai-output-rate", "ai-usd-cap"]) {
@@ -3090,13 +3090,19 @@ const presets = {
   lmstudio: ["http://127.0.0.1:1234/v1", "local-model", 0, 0],
   "codex-cli": ["https://chatgpt.com", "gpt-6.1-sol", 0, 0],
   "claude-cli": ["https://claude.ai", "sonnet", 0, 0],
+  "agy-cli": ["https://antigravity.google", "gemini-4-carbon-low", 0, 0],
   openai: ["https://api.openai.com/v1", "gpt-6-luna", 0.1, 0.5],
+  gemini: ["https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", 0.15, 0.6],
   openrouter: ["https://openrouter.ai/api/v1", "openrouter/free", 0, 0],
 };
 const providerChoices = {
   local: [["ollama", "Ollama"], ["lmstudio", "LM Studio"]],
-  subscription: [["codex-cli", "Codex CLI（ChatGPT）"], ["claude-cli", "Claude Code"]],
-  api: [["openai", "OpenAI API"], ["openrouter", "OpenRouter"], ["custom", "OpenAI互換API"]],
+  subscription: [
+    ["agy-cli", "Antigravity CLI（Gemini / Claude）"],
+    ["codex-cli", "Codex CLI（ChatGPT）"],
+    ["claude-cli", "Claude Code"],
+  ],
+  api: [["openai", "OpenAI API"], ["gemini", "Gemini API"], ["openrouter", "OpenRouter"], ["custom", "OpenAI互換API"]],
 };
 function connectionType(provider) {
   return Object.keys(providerChoices).find((type) => providerChoices[type].some(([id]) => id === provider)) ?? "";
@@ -3131,7 +3137,7 @@ function readAISettings() {
     const saved = JSON.parse(localStorage.getItem(aiSettingsKey) ?? "null");
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) return null;
     // Older settings forced every subscription to at most 20 calls.
-    if (!saved.type && ["codex-cli", "claude-cli"].includes(saved.provider) && saved.requestCap <= 20)
+    if (!saved.type && ["codex-cli", "claude-cli", "agy-cli"].includes(saved.provider) && saved.requestCap <= 20)
       saved.requestCap = 1000;
     return saved;
   } catch {
@@ -3278,7 +3284,7 @@ async function restoreAI() {
   if (hosted) return;
   const saved = readAISettings();
   if (serverStale) return;
-  if (aiState?.ready && !["ollama", "lmstudio", "codex-cli", "claude-cli"].includes(aiState.provider)) {
+  if (aiState?.ready && !["ollama", "lmstudio", "codex-cli", "claude-cli", "agy-cli"].includes(aiState.provider)) {
     // An API key can stay in the running server, but is never persisted in the browser.
     if (!saved || saved.provider !== aiState.provider || saved.model !== aiState.model || aiState.cloud && !saved.consent) return;
     try { await configureAI({ ...saved, apiKey: "" }); }
@@ -3287,12 +3293,12 @@ async function restoreAI() {
   }
   if (
     !saved ||
-    !["ollama", "lmstudio", "codex-cli", "claude-cli"].includes(saved.provider)
+    !["ollama", "lmstudio", "codex-cli", "claude-cli", "agy-cli"].includes(saved.provider)
   )
     return;
   try {
     const { consent, ...settings } = saved;
-    if (["codex-cli", "claude-cli"].includes(saved.provider) && !consent) return;
+    if (["codex-cli", "claude-cli", "agy-cli"].includes(saved.provider) && !consent) return;
     await configureAI({ ...settings, consent });
   } catch (error) {
     renderAI();

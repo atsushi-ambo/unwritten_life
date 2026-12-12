@@ -36,6 +36,41 @@ test("only completed text replies are accepted; tool operations and partial or r
   assert.throws(() => parseSubscriptionReply("codex-cli", codex([{ type: "command_execution", command: "bad" }])));
   assert.throws(() => parseSubscriptionReply("codex-cli", codex() + '\n{"type":"turn.failed"}'));
   assert.throws(() => parseSubscriptionReply("codex-cli", codex() + '\n{"type":"turn.completed"}'));
+  const agy = (patch = {}) => JSON.stringify({ status: "SUCCESS", num_turns: 1, response: "完成", usage: { input_tokens: 15, output_tokens: 25 }, ...patch });
+  assert.equal(parseSubscriptionReply("agy-cli", agy()).content, "完成");
+  assert.equal(parseSubscriptionReply("agy-cli", agy()).outputTokens, 25);
+  assert.throws(() => parseSubscriptionReply("agy-cli", agy({ status: "ERROR", error: "usage limit reached" })), /利用上限/);
+  assert.throws(() => parseSubscriptionReply("agy-cli", agy({ status: "ERROR", error: "other" })), /Antigravity CLI/);
+  assert.throws(() => parseSubscriptionReply("agy-cli", agy({ num_turns: 0 })), /完成した文章/);
+});
+
+test("agy-cli login check, generation, and Gemini API preset work cleanly", async () => {
+  const args = subscriptionArgs("agy-cli", "gemini-4-carbon-low", "prompt");
+  assert.ok(args.includes("--disable-slash-commands"));
+  assert.ok(args.includes("--sandbox"));
+  assert.equal(args[args.indexOf("--model") + 1], "gemini-4-carbon-low");
+  assert.equal(args[args.indexOf("--print") + 1], "prompt");
+
+  let calls = 0;
+  const cli = makeSubscriptionCLI({ run: async (_exe, runArgs, options) => {
+    calls++;
+    if (options.captureStatus) {
+      assert.deepEqual(runArgs, ["usage"]);
+      return "Gemini Models\tWeekly Limit Remaining\t80%";
+    }
+    assert.ok(runArgs.includes("--print"));
+    return JSON.stringify({ status: "SUCCESS", num_turns: 1, response: '{"ok":true}', usage: { input_tokens: 10, output_tokens: 5 } });
+  } });
+  const reply = await cli.generate({ provider: "agy-cli", model: "gemini-4-carbon-low", messages: [{ role: "user", content: "hi" }], schema: {} });
+  assert.equal(reply.choices[0].message.content, '{"ok":true}');
+  assert.equal(calls, 2);
+
+  const denied = makeSubscriptionCLI({ run: async () => "Not logged in" });
+  await assert.rejects(denied.generate({ provider: "agy-cli", model: "gemini-4-carbon-low", messages: [], schema: {} }), /agy login/);
+
+  const geminiCfg = configFrom({ provider: "gemini", model: "gemini-2.5-flash", apiKey: "synthetic-key", inputRate: 0.15, outputRate: 0.6 });
+  assert.equal(geminiCfg.type, "api");
+  assert.equal(geminiCfg.baseURL, "https://generativelanguage.googleapis.com/v1beta/openai");
 });
 
 test("official subscription login is required before inference, stdin is data, isolated workspace is removed", async () => {
@@ -178,12 +213,14 @@ test("CLI verification uses the selected model, a short deadline and bounded out
     let calls = 0;
     const cli = makeSubscriptionCLI({ run: async (_executable, args, options) => {
       calls++;
-      if (options.captureStatus) return provider === "codex-cli" ? "Logged in using ChatGPT" : JSON.stringify({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" });
+      if (options.captureStatus) return provider === "codex-cli" ? "Logged in using ChatGPT" : provider === "agy-cli" ? "Gemini Models\tWeekly Limit Remaining\t80%" : JSON.stringify({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" });
       assert.equal(args[args.indexOf("--model") + 1], SUBSCRIPTIONS[provider].model);
       assert.equal(options.timeout, 90000);
       assert.equal(options.maxOutputTokens, 1024);
       assert.equal(options.maxBytes, 16000);
-      return provider === "codex-cli" ? codex([{ type: "agent_message", text: '{"ok":false}' }]) : claude({ result: '{"ok":false}' });
+      return provider === "codex-cli" ? codex([{ type: "agent_message", text: '{"ok":false}' }])
+        : provider === "agy-cli" ? JSON.stringify({ status: "SUCCESS", num_turns: 1, response: '{"ok":false}' })
+        : claude({ result: '{"ok":false}' });
     } });
     const ai = makeAI({ subscription: cli, transport: () => assert.fail("no API") });
     await assert.rejects(ai.configure({ provider, consent: true }), /接続確認の返答/);
