@@ -125,7 +125,7 @@ test("type selection filters providers and never selects a type for a new user",
   runInContext('selectConnectionType("")', context);
   assert.equal(runInContext("selectedConnectionType()", context), "");
   assert.equal($("ai-provider").disabled, true);
-  for (const [type, expected] of [["local", ["ollama", "lmstudio"]], ["subscription", ["codex-cli", "claude-cli"]], ["api", ["openai", "openrouter", "custom"]]]) {
+  for (const [type, expected] of [["local", ["ollama", "lmstudio"]], ["subscription", ["agy-cli", "codex-cli", "claude-cli"]], ["api", ["openai", "gemini", "openrouter", "custom"]]]) {
     runInContext(`selectConnectionType(${JSON.stringify(type)})`, context);
     assert.equal(runInContext("selectedConnectionType()", context), type);
     assert.deepEqual($("ai-provider").children.map((o) => o.value), ["", ...expected]);
