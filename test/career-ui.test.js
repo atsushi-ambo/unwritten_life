@@ -6,7 +6,7 @@ import { payTypeLabel, branchReview, choiceForecast, createGame, advance, advanc
   validateGeneratedScene, recordCareerReflection, encodeSave, JOBS, RANKS } from "../public/engine.js";
 import { storyRequest } from "../public/story.js";
 import { fourReply } from "./fixtures/ai-replies.js";
-import { careerMap, careerRecord, careerRecordText, discoveredCompanies, COMPANY_DISCOVERY_NOTE, lifeStory, shareCardContent, wrapCardText, CAREER_STATES, peakRankLabel, yearSpan, deathHeadline } from "../public/careers.js";
+import { careerMap, careerRecord, careerRecordText, discoveredCompanies, COMPANY_DISCOVERY_NOTE, lifeStory, lifeChartSeries, shareCardContent, wrapCardText, CAREER_STATES, peakRankLabel, yearSpan, deathHeadline } from "../public/careers.js";
 
 const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
 const profile = { age: 29, region: "city", job: "tech", ai: "daily", priority: "balance", gender: "undisclosed", household: "solo", companyType: "small" };
@@ -211,4 +211,18 @@ test("fixed offer commands open scouts without advancing and accept promotions i
     button.handlers.click();
     assert.equal(id === "scout" ? opened.length : committed.length, 1);
   }
+});
+
+test("lifeChartSeries summarizes annual income, net worth, peaks, and turning-point markers", () => {
+  let g = createGame({ ...profile, age: 30, income: 500, savings: 300 }, "steady", 42);
+  g = advance(g, "focus");
+  g = advance(g, { id: "switch", target: "custom", name: "合成テスト社", role: "tech", companyType: "large" });
+  g = advance(g, "learn");
+  const series = lifeChartSeries(g);
+  assert.equal(series.points.length, 4);
+  assert.equal(series.points[0].age, 30);
+  assert.equal(series.points[0].income, 500);
+  assert.equal(series.points[2].event, "switch");
+  assert.ok(series.peakIncome >= 500);
+  assert.equal(series.finalSavings, Math.round(g.savings));
 });

@@ -2630,12 +2630,43 @@ dialog p, dialog li { font-size: 14px; }
 }
 
 #menu-button { white-space: nowrap; flex-shrink: 0; }
+.life-chart:empty { display: none; }
+.life-chart {
+  margin: 0 0 24px;
+  padding: 16px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+.life-chart h4 { margin: 0 0 6px; border: 0; padding: 0; font-size: 14px; }
+.life-chart-summary { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.life-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--ink);
+}
+.life-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.legend-income { color: #2e6f4e; }
+.legend-savings { color: #bd6f4b; }
+.legend-event { color: #3c6e8f; }
 @media (max-width: 640px) {
   .rpg-stage { padding: 8px; }
   .rpg-stage-head { font-size: 10px; }
   .rpg-scene-svg { height: 104px; }
   .rpg-mini-tile { width: 16px; height: 16px; font-size: 9px; }
   .choice-meter { max-width: 100%; }
+  .choices:not(:empty) { max-height: 48vh; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .choices .choice { padding: 8px 10px 8px 24px; gap: 6px; }
+  .choices .choice small { font-size: 11px; line-height: 1.5; }
+  .risk-pill { font-size: 10px; padding: 1px 5px; }
+  .choice-odds-note { font-size: 10px; }
   .timeline-keys { display: none; }
   .book-notice:not(:empty) { bottom: 4.5rem; }
 }

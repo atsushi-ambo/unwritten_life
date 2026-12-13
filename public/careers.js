@@ -847,3 +847,51 @@ export function wrapCardText(value, width, maxLines, measure) {
   }
   return lines;
 }
+
+export function lifeChartSeries(game) {
+  const startNetWorth = Math.round(
+    (game.profile.savings ?? 0) +
+      (game.profile.housing === "own" ? (game.profile.homeValue ?? 0) - (game.profile.mortgage ?? 0) : 0),
+  );
+  const points = [
+    {
+      age: game.profile.age,
+      year: 2026,
+      income: Math.round(game.profile.income ?? 0),
+      savings: startNetWorth,
+      event: null,
+    },
+  ];
+  for (const h of game.history ?? []) {
+    const event = h.outcome?.promotion ? "promotion"
+      : h.choice === "switch" ? "switch"
+      : ["startup", "opportunity"].includes(h.choice) ? "startup"
+      : ["layoff", "burnout", "harassment"].includes(h.incident?.id) ? "hardship"
+      : null;
+    points.push({
+      age: h.age,
+      year: h.year,
+      income: Math.round(h.income ?? 0),
+      savings: Math.round(h.savings ?? 0),
+      event,
+    });
+  }
+  let peakIncome = points[0].income, peakIncomeAge = points[0].age;
+  let maxIncome = Math.max(100, peakIncome);
+  let maxSavings = points[0].savings, minSavings = points[0].savings;
+  for (const p of points) {
+    if (p.income > peakIncome) { peakIncome = p.income; peakIncomeAge = p.age; }
+    if (p.income > maxIncome) maxIncome = p.income;
+    if (p.savings > maxSavings) maxSavings = p.savings;
+    if (p.savings < minSavings) minSavings = p.savings;
+  }
+  return {
+    points,
+    peakIncome,
+    peakIncomeAge,
+    finalSavings: points.at(-1).savings,
+    maxIncome,
+    maxSavings,
+    minSavings,
+  };
+}

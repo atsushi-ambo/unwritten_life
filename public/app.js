@@ -2,7 +2,6 @@ import { revealEnabled, revealCount } from "./text-reveal.js";
 import { initProfileGuide } from "./profile-guide.js";
 import { emptyBook, recordGame, validateBook, bookView, bookBaseline } from "./book.js";
 import {
-  MAX_AGE,
   SCENARIOS,
   JOBS,
   RANKS,
@@ -58,6 +57,7 @@ import {
   discoveredCompanies,
   COMPANY_DISCOVERY_NOTE,
   lifeStory,
+  lifeChartSeries,
   shareCardContent,
   wrapCardText,
   peakRankLabel,
@@ -518,6 +518,76 @@ function renderShareCard() {
   section.append(save, share, status, summary, node("p", "会社名や名前、AIが生成した場面の文章は含まれません。画像は端末内で作成します。", "field-note"));
   return section;
 }
+function renderLifeChart(state) {
+  const box = node("section", undefined, "life-chart");
+  if (typeof document?.createElementNS !== "function" || typeof lifeChartSeries !== "function") return box;
+  const s = lifeChartSeries(state);
+  if (s.points.length < 2) return box;
+  box.append(
+    node("h4", "年収と純資産の推移"),
+    node("p", `ピーク年収 約${nf.format(s.peakIncome)}万円（${s.peakIncomeAge}歳） · 最終純資産 約${nf.format(s.finalSavings)}万円`, "life-chart-summary"),
+  );
+  const w = 420, h = 148, padL = 14, padR = 14, padT = 16, padB = 24;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const svg = svgEl("svg", {
+    class: "life-chart-svg",
+    viewBox: `0 0 ${w} ${h}`,
+    role: "img",
+    "aria-label": `年齢${s.points[0].age}歳から${s.points.at(-1).age}歳までの年収と純資産の推移グラフ`,
+  });
+  // Background & horizontal pixel gridlines
+  svg.append(svgEl("rect", { x: 0, y: 0, width: w, height: h, fill: "#fffbed" }));
+  for (let k = 0; k <= 3; k++) {
+    const gy = padT + (plotH * k) / 3;
+    svg.append(svgEl("line", { x1: padL, y1: gy, x2: w - padR, y2: gy, stroke: "#dcded2", "stroke-dasharray": "3 3" }));
+  }
+  const xAt = (idx) => padL + (plotW * idx) / (s.points.length - 1);
+  const yInc = (v) => padT + plotH - (Math.max(0, v) / Math.max(100, s.maxIncome)) * plotH;
+  const savLo = Math.min(0, s.minSavings), savHi = Math.max(100, s.maxSavings, savLo + 100);
+  const ySav = (v) => padT + plotH - ((v - savLo) / (savHi - savLo)) * plotH;
+  // Net worth area + line (terracotta)
+  const savPts = s.points.map((p, i) => `${xAt(i).toFixed(1)},${ySav(p.savings).toFixed(1)}`);
+  const baseY = ySav(Math.max(0, savLo)).toFixed(1);
+  svg.append(
+    svgEl("polygon", {
+      points: `${xAt(0).toFixed(1)},${baseY} ${savPts.join(" ")} ${xAt(s.points.length - 1).toFixed(1)},${baseY}`,
+      fill: "#bd6f4b26",
+    }),
+    svgEl("polyline", { points: savPts.join(" "), fill: "none", stroke: "#bd6f4b", "stroke-width": 2.5 }),
+  );
+  // Income line (forest green)
+  const incPts = s.points.map((p, i) => `${xAt(i).toFixed(1)},${yInc(p.income).toFixed(1)}`);
+  svg.append(svgEl("polyline", { points: incPts.join(" "), fill: "none", stroke: "#2e6f4e", "stroke-width": 2.5 }));
+  // Turning-point markers on the income line
+  const eventColor = { promotion: "#2e6f4e", switch: "#3c6e8f", startup: "#c28b2c", hardship: "#b33c2a" };
+  for (let i = 0; i < s.points.length; i++) {
+    const p = s.points[i];
+    if (!p.event) continue;
+    svg.append(svgEl("rect", {
+      x: (xAt(i) - 3).toFixed(1), y: (yInc(p.income) - 3).toFixed(1),
+      width: 6, height: 6, fill: eventColor[p.event] ?? "#203b43", stroke: "#fffbed", "stroke-width": 1,
+    }));
+  }
+  // Age axis labels (start, mid, end)
+  const ticks = [0, Math.floor((s.points.length - 1) / 2), s.points.length - 1];
+  for (const idx of new Set(ticks)) {
+    const txt = svgEl("text", {
+      x: xAt(idx).toFixed(1), y: h - 6,
+      "text-anchor": idx === 0 ? "start" : idx === s.points.length - 1 ? "end" : "middle",
+      fill: "#59665f", "font-size": 10, "font-family": "Menlo, Consolas, sans-serif",
+    });
+    txt.textContent = `${s.points[idx].age}歳`;
+    svg.append(txt);
+  }
+  const legend = node("div", undefined, "life-chart-legend");
+  legend.append(
+    node("span", "━ 年収", "legend-income"),
+    node("span", "━ 純資産", "legend-savings"),
+    node("span", "■ 転機（昇進・転職・起業・休職等）", "legend-event"),
+  );
+  box.append(svg, legend);
+  return box;
+}
 function renderCareerResume() {
   const record = careerRecord(game);
   const card = node("section", undefined, "career-resume");
@@ -525,7 +595,7 @@ function renderCareerResume() {
   card.setAttribute("aria-labelledby", "resume-title");
   const title = node("h3", "勤務先と役割");
   title.id = "resume-title";
-  card.append(renderLifeStory(), renderShareCard(), title, node("p", `${game.profile.age}歳から${game.age}歳まで・${game.decisions.length}年間。ゲーム内の架空の経歴で、実際の職務経歴を証明するものではありません。`, "resume-period"));
+  card.append(renderLifeStory(), renderLifeChart(game), renderShareCard(), title, node("p", `${game.profile.age}歳から${game.age}歳まで・${game.decisions.length}年間。ゲーム内の架空の経歴で、実際の職務経歴を証明するものではありません。`, "resume-period"));
   const timeline = node("ol", undefined, "resume-timeline");
   for (const t of record.tenures) {
     const row = node("li");
@@ -856,7 +926,8 @@ function renderRevealedStatus() {
     ? `${state.age}歳。キャリアと暮らしの歩みを振り返る。`
     : `${state.year}年、${state.age}歳のキャリアと暮らし。`;
   $("progress").value = state.decisions.length;
-  $("progress").max = MAX_AGE - game.profile.age;
+  const careerSpan = Math.max(1, (game.profile.retirementAge ?? 65) - game.profile.age);
+  $("progress").max = state.ended ? Math.max(1, state.decisions.length) : Math.max(careerSpan, state.decisions.length);
   $("hud-year").textContent = `${state.year}年`;
   $("hud-age").textContent = `${state.age}歳`;
   for (const [id, key, caption] of [["hud-income", "income", "年金等を含む"], ["hud-savings", "savings", "借入を差し引いた額"]]) {
@@ -1687,16 +1758,17 @@ function renderRpgStage(state) {
   const wide = typeof window !== "undefined" && window.innerWidth > 640;
   const svg = svgEl("svg", {
     class: "rpg-scene-svg",
-    viewBox: wide ? "-120 0 520 88" : "0 0 280 88",
+    viewBox: wide ? "-220 0 720 88" : "0 0 280 88",
     preserveAspectRatio: "xMidYMid meet",
     "aria-hidden": "true",
     "shape-rendering": "crispEdges",
   });
+  svg.style.background = sky[1];
   // Stepped pixel sky (extended horizontally for panoramic desktop viewports)
   svg.append(
-    svgEl("rect", { x: -200, y: 0, width: 680, height: 20, fill: sky[0] }),
-    svgEl("rect", { x: -200, y: 20, width: 680, height: 20, fill: sky[1] }),
-    svgEl("rect", { x: -200, y: 40, width: 680, height: 16, fill: sky[2] }),
+    svgEl("rect", { x: -260, y: 0, width: 800, height: 20, fill: sky[0] }),
+    svgEl("rect", { x: -260, y: 20, width: 800, height: 20, fill: sky[1] }),
+    svgEl("rect", { x: -260, y: 40, width: 800, height: 16, fill: sky[2] }),
   );
   // Sun / clouds
   if (mood === "clear" || mood === "sunset") {
@@ -1707,13 +1779,13 @@ function renderRpgStage(state) {
   }
   const cloudColor = mood === "cloudy" ? "#cfd8dc" : mood === "dusk" ? "#e8c4a0" : "#fffbed";
   svg.append(
-    svgEl("path", { d: "M-96 14h18v4h4v4h-26v-4h4zM24 12h16v4h4v4H20v-4h4zM148 16h20v4h4v4h-28v-4h4zM310 12h18v4h4v4h-26v-4h4z", fill: cloudColor }),
+    svgEl("path", { d: "M-196 12h18v4h4v4h-26v-4h4zM-96 14h18v4h4v4h-26v-4h4zM24 12h16v4h4v4H20v-4h4zM148 16h20v4h4v4h-28v-4h4zM310 12h18v4h4v4h-26v-4h4zM420 16h18v4h4v4h-26v-4h4z", fill: cloudColor }),
   );
   // Ground & sandy path (panoramic)
   svg.append(
-    svgEl("rect", { x: -200, y: 56, width: 680, height: 32, fill: "#7fae72" }),
-    svgEl("rect", { x: -200, y: 66, width: 680, height: 14, fill: "#e5cc8b" }),
-    svgEl("path", { d: "M-120 72h8v2h-8zM-44 74h8v2h-8zM12 72h8v2h-8zM56 74h8v2h-8zM122 72h8v2h-8zM176 74h8v2h-8zM242 72h8v2h-8zM308 74h8v2h-8zM372 72h8v2h-8z", fill: "#c1a66e" }),
+    svgEl("rect", { x: -260, y: 56, width: 800, height: 32, fill: "#7fae72" }),
+    svgEl("rect", { x: -260, y: 66, width: 800, height: 14, fill: "#e5cc8b" }),
+    svgEl("path", { d: "M-200 74h8v2h-8zM-120 72h8v2h-8zM-44 74h8v2h-8zM12 72h8v2h-8zM56 74h8v2h-8zM122 72h8v2h-8zM176 74h8v2h-8zM242 72h8v2h-8zM308 74h8v2h-8zM372 72h8v2h-8zM442 74h8v2h-8z", fill: "#c1a66e" }),
   );
   // Pixel trees in background
   const drawTree = (x, y) => {
@@ -1723,6 +1795,7 @@ function renderRpgStage(state) {
       svgEl("rect", { x: x + 4, y: y + 4, width: 8, height: 6, fill: "#43835a" }),
     );
   };
+  drawTree(-186, 38);
   drawTree(-110, 40);
   drawTree(-46, 38);
   drawTree(8, 38);
@@ -1730,6 +1803,7 @@ function renderRpgStage(state) {
   drawTree(256, 38);
   drawTree(314, 40);
   drawTree(372, 38);
+  drawTree(442, 40);
   // Career location building on the left
   if (sceneKind === "large") {
     svg.append(
