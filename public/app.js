@@ -1684,17 +1684,19 @@ function renderRpgStage(state) {
     node("span", `YEAR ${state.year} · AGE ${state.age}`),
     node("span", `${stageLabel}${w ? ` / ${w.economy.label}` : ""}`),
   );
+  const wide = typeof window !== "undefined" && window.innerWidth > 640;
   const svg = svgEl("svg", {
     class: "rpg-scene-svg",
-    viewBox: "0 0 280 88",
+    viewBox: wide ? "-120 0 520 88" : "0 0 280 88",
+    preserveAspectRatio: "xMidYMid meet",
     "aria-hidden": "true",
     "shape-rendering": "crispEdges",
   });
-  // Stepped pixel sky
+  // Stepped pixel sky (extended horizontally for panoramic desktop viewports)
   svg.append(
-    svgEl("rect", { x: 0, y: 0, width: 280, height: 20, fill: sky[0] }),
-    svgEl("rect", { x: 0, y: 20, width: 280, height: 20, fill: sky[1] }),
-    svgEl("rect", { x: 0, y: 40, width: 280, height: 16, fill: sky[2] }),
+    svgEl("rect", { x: -200, y: 0, width: 680, height: 20, fill: sky[0] }),
+    svgEl("rect", { x: -200, y: 20, width: 680, height: 20, fill: sky[1] }),
+    svgEl("rect", { x: -200, y: 40, width: 680, height: 16, fill: sky[2] }),
   );
   // Sun / clouds
   if (mood === "clear" || mood === "sunset") {
@@ -1705,13 +1707,13 @@ function renderRpgStage(state) {
   }
   const cloudColor = mood === "cloudy" ? "#cfd8dc" : mood === "dusk" ? "#e8c4a0" : "#fffbed";
   svg.append(
-    svgEl("path", { d: "M24 12h16v4h4v4H20v-4h4zM148 16h20v4h4v4h-28v-4h4z", fill: cloudColor }),
+    svgEl("path", { d: "M-96 14h18v4h4v4h-26v-4h4zM24 12h16v4h4v4H20v-4h4zM148 16h20v4h4v4h-28v-4h4zM310 12h18v4h4v4h-26v-4h4z", fill: cloudColor }),
   );
-  // Ground & sandy path
+  // Ground & sandy path (panoramic)
   svg.append(
-    svgEl("rect", { x: 0, y: 56, width: 280, height: 32, fill: "#7fae72" }),
-    svgEl("rect", { x: 0, y: 66, width: 280, height: 14, fill: "#e5cc8b" }),
-    svgEl("path", { d: "M12 72h8v2h-8zM56 74h8v2h-8zM122 72h8v2h-8zM176 74h8v2h-8zM242 72h8v2h-8z", fill: "#c1a66e" }),
+    svgEl("rect", { x: -200, y: 56, width: 680, height: 32, fill: "#7fae72" }),
+    svgEl("rect", { x: -200, y: 66, width: 680, height: 14, fill: "#e5cc8b" }),
+    svgEl("path", { d: "M-120 72h8v2h-8zM-44 74h8v2h-8zM12 72h8v2h-8zM56 74h8v2h-8zM122 72h8v2h-8zM176 74h8v2h-8zM242 72h8v2h-8zM308 74h8v2h-8zM372 72h8v2h-8z", fill: "#c1a66e" }),
   );
   // Pixel trees in background
   const drawTree = (x, y) => {
@@ -1721,9 +1723,13 @@ function renderRpgStage(state) {
       svgEl("rect", { x: x + 4, y: y + 4, width: 8, height: 6, fill: "#43835a" }),
     );
   };
+  drawTree(-110, 40);
+  drawTree(-46, 38);
   drawTree(8, 38);
   drawTree(96, 40);
   drawTree(256, 38);
+  drawTree(314, 40);
+  drawTree(372, 38);
   // Career location building on the left
   if (sceneKind === "large") {
     svg.append(
@@ -1874,24 +1880,24 @@ function renderCareerOddsPanel(state) {
     row.append(node("dt", k), node("dd", v));
     list.append(row);
   };
-  if (snap.workSuccess !== null) addRow("仕事の成果率（基準）", pct(snap.workSuccess));
+  if (snap.workSuccess !== null) addRow("仕事の成果率", pct(snap.workSuccess));
   if (snap.onLeave) {
-    addRow("現在の状態", "休職中（回復・復帰の抽選）", "is-caution");
+    addRow("現在の状態", "休職中", "is-caution");
   } else {
     if (snap.mentalLeave > 0)
-      addRow("メンタル休職リスク", `${pct(snap.mentalLeave)} / 年`,
+      addRow("メンタル休職", `${pct(snap.mentalLeave)}/年`,
         snap.mentalLeave >= 0.015 ? "is-high" : snap.mentalLeave >= 0.01 ? "is-caution" : "");
     if (snap.layoff > 0)
-      addRow("人員整理リスク", `${pct(snap.layoff)} / 年`, snap.layoff >= 0.015 ? "is-caution" : "");
+      addRow("人員整理", `${pct(snap.layoff)}/年`, snap.layoff >= 0.015 ? "is-caution" : "");
     if (snap.scout > 0)
-      addRow("スカウト受信", `${pct(snap.scout)} / 年`, "is-good");
+      addRow("スカウト", `${pct(snap.scout)}/年`, "is-good");
     if (snap.promotionOffer > 0)
-      addRow("上司からの昇進打診", `${pct(snap.promotionOffer)} / 年`, "is-good");
+      addRow("昇進打診", `${pct(snap.promotionOffer)}/年`, "is-good");
     else if (snap.yearsToOfferEligible !== null && snap.yearsToOfferEligible > 0)
-      addRow("昇進打診の目安", `あと約${snap.yearsToOfferEligible}年`);
+      addRow("昇進打診まで", `あと約${snap.yearsToOfferEligible}年`);
   }
   const s = snap.switchAgeStats;
-  addRow(`転職統計（${s.label}）`, `増${Math.round(s.up * 100)}% / 同${Math.round(s.flat * 100)}% / 減${Math.round(s.down * 100)}%`);
+  addRow(`転職(${s.label})`, `増${Math.round(s.up * 100)}% 減${Math.round(s.down * 100)}%`);
   details.append(list, node("p", "ゲームの仮定と公的統計の目安です（個人予測ではありません）。", "field-note"));
   return details;
 }

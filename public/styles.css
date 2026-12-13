@@ -2399,8 +2399,7 @@ dialog p, dialog li { font-size: 14px; }
 .rpg-scene-svg {
   display: block;
   width: 100%;
-  max-height: 150px;
-  height: auto;
+  height: 132px;
   image-rendering: pixelated;
   border: 2px solid #fff5d0;
   background: #7ea9c2;
@@ -2575,23 +2574,24 @@ dialog p, dialog li { font-size: 14px; }
 }
 .odds-grid {
   margin: 10px 0 6px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .odds-grid > div {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   padding: 4px 0;
   border-bottom: 1px dashed var(--line);
 }
 .odds-grid > div:last-child { border-bottom: 0; }
-.odds-grid dt { color: var(--muted); }
+.odds-grid dt { color: var(--muted); white-space: nowrap; }
 .odds-grid dd {
   margin: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
 }
 .odds-grid > div.is-good dd { color: var(--green); }
 .odds-grid > div.is-caution dd { color: #8c5a08; }
@@ -2629,10 +2629,13 @@ dialog p, dialog li { font-size: 14px; }
   margin: 6px 0;
 }
 
+#menu-button { white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 640px) {
   .rpg-stage { padding: 8px; }
   .rpg-stage-head { font-size: 10px; }
+  .rpg-scene-svg { height: 104px; }
   .rpg-mini-tile { width: 16px; height: 16px; font-size: 9px; }
   .choice-meter { max-width: 100%; }
   .timeline-keys { display: none; }
+  .book-notice:not(:empty) { bottom: 4.5rem; }
 }
