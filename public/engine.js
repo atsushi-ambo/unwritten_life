@@ -564,7 +564,7 @@ const enums = {
   ai: { beginner: 1, sometimes: 1, daily: 1 },
   gender: { undisclosed: 1, woman: 1, man: 1, other: 1 },
   household: { solo: 1, shared: 1, care: 1 },
-  companyType: { unknown: 1, large: 1, small: 1, public: 1, self: 1 },
+  companyType: { unknown: 1, large: 1, foreign: 1, small: 1, public: 1, self: 1 },
 };
 export function validateProfile(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail();
@@ -922,7 +922,7 @@ export function validateDecision(raw, g) {
       facts = validateCompanyFacts(raw.facts ?? null);
     if (
       !name ||
-      !["unknown", "large", "small", "public"].includes(raw.companyType)
+      !["unknown", "large", "foreign", "small", "public"].includes(raw.companyType)
     )
       fail();
     if (facts && (!facts.confirmed || !facts.sources.length)) fail();
@@ -1783,8 +1783,11 @@ export function payType(employer = {}) {
     inhouse: [1, 0.9, 0.9], public: [0.93, 0.5, 0.7],
     self: [1, 1, 1], unknown: [1, 1, 1],
   };
-  const [pay, risk, load] = table[employer.workModel] ?? table.unknown;
-  const stability = risk * (employer.companyType === "large" ? 0.85 : 1);
+  const [basePay, risk, baseLoad] = table[employer.workModel] ?? table.unknown;
+  const foreign = employer.companyType === "foreign";
+  const pay = basePay * (foreign ? 1.22 : 1);
+  const stability = risk * (employer.companyType === "large" ? 0.85 : foreign ? 2.2 : 1);
+  const load = baseLoad * (foreign ? 1.2 : 1);
   const stars = (x) => x <= 0.8 ? 1 : x < 0.98 ? 2 : x <= 1.02 ? 3 : x < 1.2 ? 4 : 5;
   return { pay, stability, load, stars: { pay: stars(pay), stability: stars(1 / stability), load: stars(1 / load) } };
 }
@@ -1874,7 +1877,8 @@ export function incidentRates(g, choice, employer = g.employer, outcome = null) 
     const age = g.age < 30 ? 0.65 : g.age < 40 ? 1.2 : g.age < 45 ? 1 : g.age < 55 ? 0.6 : 0.3;
     const market = clamp(1 + world.growth * 5, 0.55, 1.5);
     rates.scout = INCIDENTS.scout.rate * clamp(g.skill / 55, 0.4, 1.5) * age * market *
-      (success ? 1.3 : 1) * (employer.kind === "seeking" ? 1.8 : 1);
+      (success ? 1.3 : 1) * (employer.kind === "seeking" ? 1.8 : 1) *
+      (employer.companyType === "foreign" ? 1.25 : 1);
     const level = RANKS[g.position.rank].level;
     // No offer in a move/promotion year or before time in both the company
     // and stage; senior seats are scarce even when merit is high.
@@ -2342,7 +2346,7 @@ export function salaryCeiling(g, employer = g.employer) {
     return Math.round(Math.max(
       REALISTIC_CEILINGS[employer.role] *
         { metro: 1.2, city: 1, rural: 0.88 }[g.region] *
-        ({ large: 1.1, small: 0.92, public: 0.95, self: 1.05 }[employer.companyType] ?? 1) *
+        ({ large: 1.1, foreign: 1.18, small: 0.92, public: 0.95, self: 1.05 }[employer.companyType] ?? 1) *
         (employer.kind === "venture" ? 1.8 : 1) *
         (employer.kind === "venture" ? 1 : [1, 1.12, 1.3, 1.5][RANKS[g.position?.rank]?.level ?? 0]),
       g.profile.income * 1.15,
@@ -2350,7 +2354,7 @@ export function salaryCeiling(g, employer = g.employer) {
   const base =
     SALARY_CEILINGS[employer.role] *
     { metro: 1.2, city: 1, rural: 0.85 }[g.region] *
-    ({ large: 1.15, small: 0.9, public: 0.9, self: 1.1 }[employer.companyType] ??
+    ({ large: 1.15, foreign: 1.25, small: 0.9, public: 0.9, self: 1.1 }[employer.companyType] ??
       1) *
     (employer.kind === "venture" ? 2 : 1) *
     // A higher stage raises the ceiling, so a promotion is not damped away.
@@ -3847,6 +3851,7 @@ export function advance(g, rawDecision) {
   const adoption = {
     unknown: 1,
     large: 1.05,
+    foreign: 1.2,
     small: 1.1,
     public: 0.75,
     self: 1.15,
@@ -3940,11 +3945,16 @@ export function advance(g, rawDecision) {
     choice !== "startup" &&
     employer.kind !== "seeking" &&
     employer.role !== "independent" &&
-    employer.companyType !== "self"
+    employer.companyType !== "self" &&
+    employer.companyType !== "foreign"
       ? 0.75
       : 1;
+  const foreignMoveBand = choice === "switch" && typeof decision === "object"
+    ? employer.companyType === "foreign" && g.employer.companyType !== "foreign" ? 1.18
+      : employer.companyType !== "foreign" && g.employer.companyType === "foreign" ? 0.88 : 1
+    : 1;
   const transitionIncome =
-    (choice === "startup" ? 0.3 + randomAt(g.seed, i, 22) * 0.55 : 1) * rehire *
+    (choice === "startup" ? 0.3 + randomAt(g.seed, i, 22) * 0.55 : 1) * rehire * foreignMoveBand *
     (choice === "switch" && switchPay(g)
       ? 1 + switchPayChange(randomAt(g.seed, i, 7), switchPayAge(g) ? g.age : undefined)
       : 1);

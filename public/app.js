@@ -1739,6 +1739,7 @@ function renderRpgStage(state) {
     : onLeave ? "leave"
     : state.employer.kind === "seeking" ? "seeking"
     : state.employer.kind === "venture" ? "venture"
+    : state.employer.companyType === "foreign" ? "foreign"
     : state.employer.companyType === "large" ? "large"
     : state.employer.companyType === "public" ? "public" : "office";
   const stageLabel = {
@@ -1746,6 +1747,7 @@ function renderRpgStage(state) {
     leave: "休養・回復のとき",
     seeking: "次の道を探す",
     venture: "自分の事業",
+    foreign: "外資系で働く",
     large: "大きな職場で働く",
     public: "公共・地域の仕事",
     office: "いまの職場で働く",
@@ -1805,7 +1807,16 @@ function renderRpgStage(state) {
   drawTree(372, 38);
   drawTree(442, 40);
   // Career location building on the left
-  if (sceneKind === "large") {
+  if (sceneKind === "foreign") {
+    svg.append(
+      svgEl("rect", { x: 32, y: 8, width: 48, height: 52, fill: "#1e3a52" }),
+      svgEl("rect", { x: 36, y: 4, width: 40, height: 4, fill: "#2e5c78" }),
+      svgEl("rect", { x: 54, y: 0, width: 4, height: 4, fill: "#f5d483" }),
+      svgEl("path", { d: "M36 14h8v6h-8zM48 14h16v6H48zM68 14h8v6h-8zM36 24h8v6h-8zM48 24h16v6H48zM68 24h8v6h-8zM36 34h8v6h-8zM48 34h16v6H48zM68 34h8v6h-8zM36 44h8v6h-8zM68 44h8v6h-8z", fill: "#7ec8e3" }),
+      svgEl("rect", { x: 48, y: 44, width: 16, height: 16, fill: "#f5d483" }),
+      svgEl("rect", { x: 52, y: 48, width: 8, height: 12, fill: "#172f48" }),
+    );
+  } else if (sceneKind === "large") {
     svg.append(
       svgEl("rect", { x: 34, y: 12, width: 44, height: 48, fill: "#38566b" }),
       svgEl("rect", { x: 38, y: 8, width: 36, height: 4, fill: "#263d50" }),

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, payType, payTypeLabel, salaryCeiling, incidentRates } from '../public/engine.js';
+import { createGame, advance, payType, payTypeLabel, compareEmployerTraits, salaryCeiling, incidentRates, encodeSave, decodeSave } from '../public/engine.js';
 import { simulationProfile } from '../scripts/simulate-life-realism.mjs';
 
 test('treatment table, large employer and labels', () => {
@@ -26,4 +26,30 @@ test('boundary gates both ceiling branches and incident rates', () => {
   assert.equal(after.layoff, before.layoff * 1.15);
   assert.equal(after.burnout, before.burnout * 1.1);
   assert.deepEqual(incidentRates({ ...old, employer: { ...old.employer, workModel: 'unknown' } }, 'focus'), before);
+});
+
+test('foreign companyType offers higher pay ceiling and scout odds with higher layoff and burnout risk', () => {
+  const dom = { workModel: 'product', companyType: 'large' };
+  const fgn = { workModel: 'product', companyType: 'foreign' };
+  const domType = payType(dom), fgnType = payType(fgn);
+  assert.ok(fgnType.pay > domType.pay);
+  assert.ok(fgnType.stability > domType.stability * 2);
+  assert.ok(fgnType.load > domType.load);
+  const diff = compareEmployerTraits(dom, fgn);
+  assert.equal(diff.pay, 'up');
+  assert.equal(diff.stability, 'down');
+  assert.equal(diff.load, 'heavier');
+
+  const gDom = createGame(simulationProfile({ age: 30, region: 'metro', companyType: 'large', workModel: 'product' }), 'steady', 42);
+  const gFgn = createGame(simulationProfile({ age: 30, region: 'metro', companyType: 'foreign', workModel: 'product' }), 'steady', 42);
+  assert.ok(salaryCeiling(gFgn) > salaryCeiling(gDom) * 1.2);
+  const rDom = incidentRates(gDom, 'focus'), rFgn = incidentRates(gFgn, 'focus');
+  assert.ok(rFgn.layoff > rDom.layoff * 2);
+  assert.ok(rFgn.burnout > rDom.burnout);
+  assert.ok(rFgn.scout > rDom.scout);
+
+  // Moving into a foreign firm is valid and survives save/decode roundtrip.
+  const moved = advance(gDom, { id: 'switch', target: 'custom', name: '外資クラウド社', role: 'tech', companyType: 'foreign', workModel: 'product' });
+  assert.equal(moved.employer.companyType, 'foreign');
+  assert.deepEqual(decodeSave(encodeSave(moved)), moved);
 });
