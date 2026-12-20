@@ -284,6 +284,10 @@ test("narrative headings change only presentation and keep serious or unknown re
   assert.equal(JSON.stringify(h.context.entry), before);
   h.context.entry.outcome.title = "学びを続けたが、今年の評価には届かず。";
   assert.equal(runInContext("timelineHeading(entry, 0)", h.context), "学びを続けた一年。評価には届かなかった。");
+  h.context.entry.outcome.title = "新しい役割で、経験を生かせた。";
+  assert.equal(runInContext("timelineHeading(entry, 0)", h.context), "新しい職場で、さっそく手応えをつかんだ。");
+  h.context.entry.outcome.title = "成果が認められ、役割と収入が変化。";
+  assert.equal(runInContext("timelineHeading(entry, 0)", h.context), "成果が実り、役割も待遇もステップアップ。");
   h.context.entry.incident = { id: "layoff", title: "勤務先の人員整理で職を離れた" };
   assert.equal(runInContext("timelineHeading(entry, 0)", h.context), h.context.entry.incident.title);
   delete h.context.entry.incident;
