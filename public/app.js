@@ -1209,9 +1209,18 @@ let timelineFollowing = true, timelineTouchY = null,
 // years and AI/layout updates. One explicit anchor works in Safari as well.
 function timelineReadingAnchor() {
   if (timelineFollowing || document.querySelector("dialog[open]")) return null;
-  const element = [...$("timeline").querySelectorAll(".journey-year, #journey-earlier-summary"), $("undo-button")].find((entry) => {
+  const focused = document.activeElement?.closest?.(".journey-year, #journey-earlier-summary, #undo-button");
+  if (focused?.isConnected) {
+    const rect = focused.getBoundingClientRect();
+    if (rect.bottom > 0 && rect.top < window.innerHeight) return { element: focused, top: rect.top };
+  }
+  const entries = [...$("timeline").querySelectorAll(".journey-year, #journey-earlier-summary"), $("undo-button")];
+  const element = entries.find((entry) => {
     const rect = entry.getBoundingClientRect();
     return rect.bottom > 0 && rect.top < window.innerHeight / 2;
+  }) ?? entries.find((entry) => {
+    const rect = entry.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
   });
   return element ? { element, top: element.getBoundingClientRect().top } : null;
 }
@@ -1790,17 +1799,17 @@ function renderRpgStage(state) {
   const wide = typeof window !== "undefined" && window.innerWidth > 640;
   const svg = svgEl("svg", {
     class: "rpg-scene-svg",
-    viewBox: wide ? "-220 0 720 88" : "0 0 280 88",
-    preserveAspectRatio: "xMidYMid meet",
+    viewBox: wide ? "-240 0 760 88" : "0 0 280 88",
+    preserveAspectRatio: wide ? "xMidYMid slice" : "xMidYMid meet",
     "aria-hidden": "true",
     "shape-rendering": "crispEdges",
   });
   svg.style.background = sky[1];
   // Stepped pixel sky (extended horizontally for panoramic desktop viewports)
   svg.append(
-    svgEl("rect", { x: -260, y: 0, width: 800, height: 20, fill: sky[0] }),
-    svgEl("rect", { x: -260, y: 20, width: 800, height: 20, fill: sky[1] }),
-    svgEl("rect", { x: -260, y: 40, width: 800, height: 16, fill: sky[2] }),
+    svgEl("rect", { x: -320, y: 0, width: 920, height: 20, fill: sky[0] }),
+    svgEl("rect", { x: -320, y: 20, width: 920, height: 20, fill: sky[1] }),
+    svgEl("rect", { x: -320, y: 40, width: 920, height: 16, fill: sky[2] }),
   );
   // Sun / clouds
   if (mood === "clear" || mood === "sunset") {
@@ -1815,8 +1824,8 @@ function renderRpgStage(state) {
   );
   // Ground & sandy path (panoramic)
   svg.append(
-    svgEl("rect", { x: -260, y: 56, width: 800, height: 32, fill: "#7fae72" }),
-    svgEl("rect", { x: -260, y: 66, width: 800, height: 14, fill: "#e5cc8b" }),
+    svgEl("rect", { x: -320, y: 56, width: 920, height: 32, fill: "#7fae72" }),
+    svgEl("rect", { x: -320, y: 66, width: 920, height: 14, fill: "#e5cc8b" }),
     svgEl("path", { d: "M-200 74h8v2h-8zM-120 72h8v2h-8zM-44 74h8v2h-8zM12 72h8v2h-8zM56 74h8v2h-8zM122 72h8v2h-8zM176 74h8v2h-8zM242 72h8v2h-8zM308 74h8v2h-8zM372 72h8v2h-8zM442 74h8v2h-8z", fill: "#c1a66e" }),
   );
   // Pixel trees in background
