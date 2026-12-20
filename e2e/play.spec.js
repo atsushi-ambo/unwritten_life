@@ -1089,3 +1089,28 @@ test("direction recap waits for revealed years without another AI request", asyn
   expect(calls).toBe(2); // One initial scene and one next scene; recap never calls AI.
   await expectFits(page);
 });
+
+test("13-inch laptop viewport fits event card and 2x2 command grid in one screen", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Desktop/laptop single-screen cockpit check");
+  await page.setViewportSize({ width: 1440, height: 740 });
+  await page.goto("/");
+  await page.locator("#import-save-file").setInputFiles(saveFile(quietGame()));
+  await expect(page.locator("#choices button")).toHaveCount(4);
+  const layout = await page.evaluate(() => {
+    const rects = [...document.querySelectorAll("#choices button")].map((el) => el.getBoundingClientRect());
+    return {
+      overflowX: document.documentElement.scrollWidth > window.innerWidth,
+      topRowSameY: Math.abs(rects[0].top - rects[1].top) < 2,
+      bottomRowSameY: Math.abs(rects[2].top - rects[3].top) < 2,
+      twoColumns: rects[1].left > rects[0].right - 2,
+      maxBottom: Math.max(...rects.map((r) => r.bottom)),
+      eventTop: document.getElementById("event-card").getBoundingClientRect().top,
+    };
+  });
+  expect(layout.overflowX).toBe(false);
+  expect(layout.topRowSameY).toBe(true);
+  expect(layout.bottomRowSameY).toBe(true);
+  expect(layout.twoColumns).toBe(true);
+  expect(layout.eventTop).toBeLessThan(260);
+  expect(layout.maxBottom).toBeLessThanOrEqual(740);
+});
