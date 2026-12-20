@@ -60,6 +60,9 @@ test("every narration mode follows the career arc while preserving safety and ou
         // The style guide reaches every mode, after the content rules.
         assert.ok(system.includes(SCENE_STYLE), `${mode}: style guide`);
         assert.ok(system.indexOf(SCENE_STYLE) > system.indexOf("本文に金額・割合を書かない"));
+        assert.match(SCENE_STYLE, /人生シミュレーションゲーム|RPG/u);
+        assert.match(SCENE_STYLE, /岐路に立つ.*新たな一歩|新たな一歩.*岐路に立つ/u);
+        assert.match(SCENE_STYLE, /コマンド/u);
         assert.match(system, /選択肢は必ず4個/u);
         if (mode === "life") {
           assert.match(system, /4択すべてを転職や仕事の案で埋めない/u);

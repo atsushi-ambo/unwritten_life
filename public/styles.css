@@ -2312,6 +2312,7 @@ dialog p, dialog li { font-size: 14px; }
 
 .choice-ending-note { color: var(--accent); font-weight: 600; }
 .choice-pause-note { color: var(--muted); font-weight: 600; }
+.choice-reason { color: var(--ink-soft); }
 
 .choice-odds { font-weight: 700; }
 .choice-risk, .choice-odds-note { line-height: 1.5; }

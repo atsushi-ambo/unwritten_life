@@ -927,8 +927,8 @@ function renderRevealedStatus() {
   if ($("live-life-chart") && typeof renderLifeChart === "function")
     $("live-life-chart").replaceChildren(renderLifeChart(state));
   $("chapter-label").textContent = state.ended
-    ? "A CAREER, A LIFE OF CHOICES."
-    : `${state.decisions.length}年が経過 / ${state.retired ? "仕事の先の暮らし" : "積み重なる、あなたのキャリア"}`;
+    ? "EPILOGUE · これまでの歩み"
+    : `${state.decisions.length}年が経過 / ${state.retired ? "仕事を手放した先の暮らし" : "あなたのキャリアの物語"}`;
   $("chapter-title").textContent = state.ended
     ? `${state.age}歳。キャリアと暮らしの歩みを振り返る。`
     : `${state.year}年、${state.age}歳のキャリアと暮らし。`;
@@ -986,6 +986,29 @@ const TIMELINE_HEADING_COPY = Object.freeze({
   "積み重ねた仕事が評価された。": "続けてきた仕事が、評価された。",
   "仕事を続けたが、成果につながりにくい一年。": "仕事を続けた一年。成果には、つながりにくかった。",
   "新しい職場への適応に時間がかかった。": "新しい職場に慣れるまで、時間がかかった。",
+  "新しい役割で、経験を生かせた。": "新しい職場で、さっそく手応えをつかんだ。",
+  "試した仕組みが、仕事で役立った。": "試した工夫が、現場でしっかり活きた。",
+  "実証は思い通りに進まなかった。": "試した企画は、うまく噛み合わなかった。",
+  "成果が認められ、役割と収入が変化。": "成果が実り、役割も待遇もステップアップ。",
+  "今回の待遇の相談は見送りに。": "条件交渉は、今回は見送られた。",
+  "小さな挑戦から、新しい依頼が来た。": "小さな挑戦から、新しい仕事が舞い込んだ。",
+  "試したことは、まだ仕事にはつながらず。": "種まきの一年。芽が出るのは、まだこれから。",
+  "伝えた経験が、協働の機会を育てた。": "後輩を育てた経験が、自分の幅も広げた。",
+  "教え方を探りながら、人と向き合った。": "人を教える難しさを知った一年。",
+  "上の席が空かず、昇格は見送られた。": "上のポストが空かず、昇格はお預け。",
+  "昇格は今回は見送られた。": "昇格はならず。次の一手を練り直す。",
+  "希望した仕事へ社内で移った。": "希望していた部署へ異動できた。",
+  "異動の希望は今回は通らなかった。": "社内異動は叶わず、いまの現場で続ける。",
+  "社内の新しい事業に加わった。": "社内公募を突破し、新規事業チームへ。",
+  "社内公募には選ばれなかった。": "社内公募は落選。ただ、提案の経験は残った。",
+  "働き方と暮らしのペースを、整える一年に。": "少しペースを落とし、心と体を休めた一年。",
+  "お金の置き場所を、見直した。": "家計と資産の配分を見直した一年。",
+  "手元の備えを残し、ローンを見直した。": "手元資金を残しつつ、ローンを少し軽くした。",
+  "住まいを買い、暮らしの土台を整えた。": "住まいを購入し、暮らしの拠点ができた。",
+  "暮らす場所を、変える一年に。": "新しい街へ引っ越し、暮らしを変えた。",
+  "これからの働き方と、人との時間を考えた一年。": "人とのつながりを大切にした一年。",
+  "家族のために、働く時間を調整した。": "家族との時間を優先して、働き方を整えた。",
+  "仕事に区切りをつけ、次の暮らしへ。": "仕事にひと区切りをつけ、次のステージへ。",
 });
 function timelineHeading(entry, index) {
   if ((entry.incident?.id === "layoff" && index >= game.lifeRealismFrom) ||
@@ -1111,8 +1134,8 @@ function renderTimelineControls() {
       : lastJourney.entries.length;
   }
   $("timeline-status").textContent = revealing
-    ? `${timelineShown > game.history.length - lastJourney.entries.length ? `${game.history[timelineShown - 1].year}年まで表示 · ` : ""}${timelineShown - (game.history.length - lastJourney.entries.length)} / ${lastJourney.entries.length}年${timelinePaused ? " · 一時停止中" : " · 年月が流れています"}`
-    : lastJourney?.stopReason || `ここまでの年月を振り返り、${directionSpan(game)}の方針を選べます。`;
+    ? `${timelineShown > game.history.length - lastJourney.entries.length ? `${game.history[timelineShown - 1].year}年まで表示 · ` : ""}${timelineShown - (game.history.length - lastJourney.entries.length)} / ${lastJourney.entries.length}年${timelinePaused ? " · 一時停止中" : " · 時間が進んでいます…"}`
+    : lastJourney?.stopReason || `ここまでの歩みを踏まえて、${directionSpan(game)}の方針を選ぼう。`;
   const blockStart = game.directionBlocks?.at(-1)?.[0] ?? Math.max(0, game.history.length - 1);
   const direction = game.history[blockStart];
   $("journey-direction").textContent = direction ? `選んだ方針：${displayIntention(direction)}` : "";
@@ -1491,7 +1514,7 @@ function renderGame() {
   if (complete) {
     const end = game.history.at(-1)?.careerEnd;
     card.append(
-      node("p", "THE STORY OF YOUR WORKING LIFE.", "eyebrow"),
+      node("p", "EPILOGUE · あなたのキャリアの記録", "eyebrow"),
       node("h2", end ? `${game.age}歳、${end.title}。` : deathHeadline(game.age)),
     );
     const counts = Object.keys(CHOICES)
@@ -1500,7 +1523,7 @@ function renderGame() {
     card.append(
       node(
         "p",
-        `${game.profile.age}歳から${game.age}歳まで、${game.decisions.length}年間を過ごしました。いちばん多く選んだのは「${CHOICES[counts[0][0]].label}」。仕事で得た経験やつながりは、大切にしたかった「${PRIORITIES[game.profile.priority]}」や、仕事を離れた後の暮らしに何を残したでしょう。`,
+        `${game.profile.age}歳から${game.age}歳までの${game.decisions.length}年間。いちばん多く選んだのは「${CHOICES[counts[0][0]].label}」だった。大切にしたかった「${PRIORITIES[game.profile.priority]}」と、積み重ねた経験やつながりは、どんな日々をつくっただろう。`,
       ),
       node(
         "p",
@@ -1552,7 +1575,7 @@ function renderGame() {
     actions.append(again, compare);
     card.append(actions);
   } else if (!eventFor(game).generated) {
-    card.append(node("p", `AIが考える場面 / ${game.year}`, "eyebrow"));
+    card.append(node("p", `CHAPTER ${game.year} · ${game.age}歳`, "eyebrow"));
     if (generating) {
       card.append(
         node("h2", `${directionSpan(game)}を考えています…`),
@@ -1598,7 +1621,7 @@ function renderGame() {
   } else {
     const event = eventFor(game);
     card.append(
-      node("p", `AIが作った架空の場面 / ${game.year}`, "eyebrow"),
+      node("p", `CHAPTER ${game.year} · ${game.age}歳の転機`, "eyebrow"),
       node("h2", event.title),
       node("p", event.body),
       node("p", event.insight, "insight"),
@@ -1655,12 +1678,12 @@ function renderGame() {
         node("b", option.label),
         node(
           "small",
-          `${option.hint}${offer ? ` / 開業費${offer.setup}万円・年間運営費${VENTURES[offer.venture].overhead}万円` : ""} / 実行内容：${c.label}。${c.hint}`,
+          `${option.hint}${offer ? `（開業費${offer.setup}万円・運営費年${VENTURES[offer.venture].overhead}万円）` : ""} ［${c.label}］`,
         ),
       );
       appendChoiceForecast(copy, option.decision ?? option.id);
       if (option.reason)
-        copy.append(node("small", `あなたとの接点：${option.reason}`));
+        copy.append(node("small", `▶ ${option.reason}`, "choice-reason"));
       if (option.id === "retire")
         copy.append(node("small", "選ぶとキャリアの物語が終わります", "choice-ending-note"));
       // While job-seeking, these years pause the search (no re-employment).
@@ -1670,7 +1693,7 @@ function renderGame() {
         copy.append(
           node(
             "small",
-            `候補：${option.decision.name} / ${JOBS[option.decision.role].label}（架空の転職・AIの候補は未確認）`,
+            `転職候補：${option.decision.name}（${JOBS[option.decision.role].label}・架空の想定）`,
           ),
         );
       if (option.decision?.id === "switch" && game.decisions.length >= game.payTypeFrom) {
