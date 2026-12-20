@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, advance, decodeSave, encodeSave, replay, rewindTo, compareWorlds, switchPayChange, switchPayStatsForAge, choiceForecast, incidentRates, careerSnapshotOdds, compareEmployerTraits, MAX_AGE } from '../public/engine.js';
+import { createGame, advance, decodeSave, encodeSave, replay, rewindTo, compareWorlds, switchPayChange, switchPayStatsForAge, choiceForecast, incidentRates, careerSnapshotOdds, compareEmployerTraits, japanTakeHomeEstimate, MAX_AGE } from '../public/engine.js';
 import { simulationProfile } from '../scripts/simulate-life-realism.mjs';
 import { measureWorkLife } from '../scripts/simulate-switch-pay.mjs';
 
@@ -126,4 +126,20 @@ test('compareEmployerTraits compares pay ceiling, stability, and mental load bet
   assert.equal(toPublic.pay, 'down');
   assert.equal(toPublic.stability, 'up');
   assert.equal(toPublic.load, 'lighter');
+});
+
+test('japanTakeHomeEstimate models progressive Japanese income tax, resident tax, and social insurance', () => {
+  assert.equal(japanTakeHomeEstimate(0).net, 0);
+  const t300 = japanTakeHomeEstimate(300);
+  const t500 = japanTakeHomeEstimate(500);
+  const t800 = japanTakeHomeEstimate(800);
+  const t1000 = japanTakeHomeEstimate(1000);
+  const t1500 = japanTakeHomeEstimate(1500);
+  const t2000 = japanTakeHomeEstimate(2000);
+  assert.ok(t300.effectiveRate > 0.77 && t300.effectiveRate < 0.83, `300 rate ${t300.effectiveRate}`);
+  assert.ok(t500.effectiveRate > 0.75 && t500.effectiveRate < 0.81, `500 rate ${t500.effectiveRate}`);
+  assert.ok(t1000.effectiveRate > 0.69 && t1000.effectiveRate < 0.76, `1000 rate ${t1000.effectiveRate}`);
+  assert.ok(t1500.effectiveRate > 0.64 && t1500.effectiveRate < 0.71, `1500 rate ${t1500.effectiveRate}`);
+  assert.ok(t300.effectiveRate > t800.effectiveRate && t800.effectiveRate > t1000.effectiveRate && t1000.effectiveRate > t1500.effectiveRate && t1500.effectiveRate > t2000.effectiveRate);
+  assert.equal(Math.round(t1000.net + t1000.tax + t1000.socialInsurance), 1000);
 });

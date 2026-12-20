@@ -1797,6 +1797,46 @@ export function payTypeLabel(employer) {
   const mark = (n) => ["×", "△", "○", "◎", "◎"][n - 1];
   return `給与${mark(type.stars.pay)} 安定${mark(type.stars.stability)} ゆとり${mark(type.stars.load)}`;
 }
+// Reference estimate of Japanese progressive income tax, resident tax (10%) and
+// social insurance (万円/year, single salary earner approximation). Display-only;
+// the engine's cash budget preserves its existing 76% rule for save compatibility.
+export function japanTakeHomeEstimate(gross) {
+  const g = Number.isFinite(gross) && gross > 0 ? gross : 0;
+  if (g === 0) return { gross: 0, net: 0, tax: 0, socialInsurance: 0, effectiveRate: 0, monthlyNet: 0 };
+  const salaryDeduction = g <= 162.5 ? 55
+    : g <= 180 ? g * 0.4 - 10
+    : g <= 360 ? g * 0.3 + 8
+    : g <= 660 ? g * 0.2 + 44
+    : g <= 850 ? g * 0.1 + 110
+    : 195;
+  const pension = Math.min(g, 780) * 0.0915;
+  const health = Math.min(g, 1668) * 0.05;
+  const employment = g * 0.006;
+  const socialInsurance = pension + health + employment;
+  const taxable = Math.max(0, g - salaryDeduction - socialInsurance - 48);
+  const brackets = [
+    [195, 0.05, 0],
+    [330, 0.1, 9.75],
+    [695, 0.2, 42.75],
+    [900, 0.23, 63.6],
+    [1800, 0.33, 153.6],
+    [4000, 0.4, 279.6],
+    [Infinity, 0.45, 479.6],
+  ];
+  const [, rate, deduct] = brackets.find(([cap]) => taxable <= cap);
+  const incomeTax = Math.max(0, taxable * rate - deduct) * 1.021;
+  const residentTax = Math.max(0, g - salaryDeduction - socialInsurance - 43) * 0.1;
+  const tax = incomeTax + residentTax;
+  const net = Math.max(0, g - tax - socialInsurance);
+  return {
+    gross: g,
+    net,
+    tax,
+    socialInsurance,
+    effectiveRate: net / g,
+    monthlyNet: net / 12,
+  };
+}
 export function compareEmployerTraits(currentEmployer = {}, candidateEmployer = {}) {
   const cur = payType(currentEmployer), next = payType(candidateEmployer);
   const diff = (a, b, eps = 0.015) => (b - a > eps ? "up" : a - b > eps ? "down" : "same");
