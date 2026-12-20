@@ -2656,6 +2656,70 @@ dialog p, dialog li { font-size: 14px; }
 .legend-income { color: #2e6f4e; }
 .legend-savings { color: #bd6f4b; }
 .legend-event { color: #3c6e8f; }
+
+/* Quick career starter presets on landing hero */
+.preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.preset-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.preset-chip {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 2px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #203b4326;
+}
+.preset-chip:hover { background: #e3ebcf; border-color: var(--green); }
+.preset-chip:active { transform: translate(1px, 1px); box-shadow: none; }
+
+/* RPG stage live delta ticker, clickable mini-map & subtle 2-frame idle bob */
+.rpg-delta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rpg-tag {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid #ffffff33;
+  background: #24455d;
+  color: #fff7dd;
+}
+.rpg-tag.is-up { background: #265941; border-color: #79b88e; color: #e8f7eb; }
+.rpg-tag.is-down { background: #7a2d21; border-color: #e08e79; color: #ffebe5; }
+.rpg-tag.is-info { background: #2b4c6e; border-color: #82b5d9; color: #e5f2fb; }
+button.rpg-mini-map {
+  min-height: 28px;
+  padding: 2px;
+  border: 1px solid #ffffff33;
+  background: #102337;
+  cursor: pointer;
+}
+button.rpg-mini-map:hover { border-color: var(--gold); }
+.rpg-traveler-sprite {
+  animation: rpg-bob 1.2s steps(2, end) infinite;
+}
+@keyframes rpg-bob {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rpg-traveler-sprite { animation: none; }
+}
 @media (max-width: 640px) {
   .rpg-stage { padding: 8px; }
   .rpg-stage-head { font-size: 10px; }

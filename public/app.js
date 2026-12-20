@@ -16,6 +16,7 @@ import {
   switchPayStatsForAge,
   careerSnapshotOdds,
   compareEmployerTraits,
+  japanTakeHomeEstimate,
   branchReview,
   rewindTo,
   displayIntention,
@@ -525,7 +526,7 @@ function renderLifeChart(state) {
   if (s.points.length < 2) return box;
   box.append(
     node("h4", "年収と純資産の推移"),
-    node("p", `ピーク年収 約${nf.format(s.peakIncome)}万円（${s.peakIncomeAge}歳） · 最終純資産 約${nf.format(s.finalSavings)}万円`, "life-chart-summary"),
+    node("p", `ピーク年収 約${nf.format(s.peakIncome)}万円（${s.peakIncomeAge}歳） · ${state.ended ? "最終純資産" : "現在純資産"} 約${nf.format(s.finalSavings)}万円`, "life-chart-summary"),
   );
   const w = 420, h = 148, padL = 14, padR = 14, padT = 16, padB = 24;
   const plotW = w - padL - padR, plotH = h - padT - padB;
@@ -568,8 +569,12 @@ function renderLifeChart(state) {
       width: 6, height: 6, fill: eventColor[p.event] ?? "#203b43", stroke: "#fffbed", "stroke-width": 1,
     }));
   }
-  // Age axis labels (start, mid, end)
-  const ticks = [0, Math.floor((s.points.length - 1) / 2), s.points.length - 1];
+  // Age axis labels (start, mid if distinct, end)
+  const mid = Math.floor((s.points.length - 1) / 2);
+  const ticks = [0];
+  if (mid > 0 && mid < s.points.length - 1 && s.points[mid].age !== s.points[0].age && s.points[mid].age !== s.points.at(-1).age)
+    ticks.push(mid);
+  ticks.push(s.points.length - 1);
   for (const idx of new Set(ticks)) {
     const txt = svgEl("text", {
       x: xAt(idx).toFixed(1), y: h - 6,
@@ -919,6 +924,8 @@ function renderRevealedStatus() {
     initial = createGame(game.profile, game.scenario, game.seed, ...Array(22).fill(0), game.era, 0),
     previous = state.history.at(-2) ?? initial;
   renderCareerMap($("career-map"), state);
+  if ($("live-life-chart") && typeof renderLifeChart === "function")
+    $("live-life-chart").replaceChildren(renderLifeChart(state));
   $("chapter-label").textContent = state.ended
     ? "A CAREER, A LIFE OF CHOICES."
     : `${state.decisions.length}年が経過 / ${state.retired ? "仕事の先の暮らし" : "積み重なる、あなたのキャリア"}`;
@@ -1895,8 +1902,9 @@ function renderRpgStage(state) {
   const hairColor = state.age >= 60 ? "#a8b5bd" : state.age >= 45 ? "#4a5c68" : "#263d50";
   const seniorRank = inCompany(state) && ["manager", "specialist", "director", "principal"].includes(state.position?.rank);
   const coatColor = onLeave ? "#6c877d" : seniorRank ? "#365670" : "#cb6849";
-  svg.append(
-    svgEl("rect", { x: px, y: py + 24, width: 16, height: 3, fill: "#658e61" }),
+  svg.append(svgEl("rect", { x: px, y: py + 24, width: 16, height: 3, fill: "#658e61" }));
+  const traveler = svgEl("g", { class: onLeave || state.ended ? "rpg-traveler-static" : "rpg-traveler-sprite" });
+  traveler.append(
     svgEl("path", { d: `M${px + 4} ${py}h8v4h4v6H${px}v-6h4z`, fill: hairColor }),
     svgEl("rect", { x: px + 4, y: py + 6, width: 8, height: 8, fill: "#f4d4a0" }),
     svgEl("rect", { x: px, y: py + 14, width: 16, height: 8, fill: coatColor }),
@@ -1904,6 +1912,7 @@ function renderRpgStage(state) {
     svgEl("rect", { x: px + 10, y: py + 22, width: 4, height: 4, fill: "#263d50" }),
     svgEl("rect", { x: px, y: py + 14, width: 4, height: 8, fill: "#f7bc65" }),
   );
+  svg.append(traveler);
   // RPG event bubble above character for notable incidents / promotions
   const bubble = last?.incident?.id === "scout" || last?.incident?.id === "promotionOffer"
     ? { bg: "#f5d483", fg: "#172f48", mark: "!" }
@@ -1930,7 +1939,7 @@ function renderRpgStage(state) {
   if (["learn", "studyDaily"].includes(last?.choice)) {
     svg.append(svgEl("rect", { x: px + 16, y: py + 14, width: 6, height: 6, fill: "#fffbed" }));
   }
-  // Bottom RPG live strip with mini career map
+  // Bottom RPG live strip with year-delta ticker and clickable mini career map
   const foot = node("div", undefined, "rpg-stage-foot");
   const treatment = state.decisions.length >= (state.payTypeFrom ?? 0) ? payTypeLabel(state.employer) : "";
   const rank = inCompany(state) && state.position?.rank && state.position.rank !== "unspecified"
@@ -1938,15 +1947,38 @@ function renderRpgStage(state) {
   foot.append(node("span",
     `${state.employer.name}${rank}${treatment ? ` · ${treatment}` : ""}`,
     "rpg-stage-caption"));
+  if (last) {
+    const prev = state.history.at(-2) ?? { income: state.profile.income, health: 65 };
+    const incDiff = Math.round(last.income - prev.income);
+    const healthDiff = Math.round(last.health - prev.health);
+    const ticker = node("div", undefined, "rpg-delta-tags");
+    if (last.outcome?.promotion) ticker.append(node("span", "★昇進", "rpg-tag is-up"));
+    else if (last.choice === "switch") ticker.append(node("span", "⇄転職", "rpg-tag is-info"));
+    else if (last.incident?.id === "layoff") ticker.append(node("span", "⚠人員整理", "rpg-tag is-down"));
+    else if (onLeave) ticker.append(node("span", "⚠休職中", "rpg-tag is-down"));
+    if (Math.abs(incDiff) >= 10)
+      ticker.append(node("span", `年収 ${incDiff > 0 ? "+" : "−"}${nf.format(Math.abs(incDiff))}万`, `rpg-tag ${incDiff > 0 ? "is-up" : "is-down"}`));
+    if (Math.abs(healthDiff) >= 3)
+      ticker.append(node("span", `ゆとり ${healthDiff > 0 ? "+" : "−"}${Math.abs(healthDiff)}`, `rpg-tag ${healthDiff > 0 ? "is-up" : "is-down"}`));
+    if (ticker.childElementCount) foot.append(ticker);
+  }
   const tiles = careerMap(state);
   if (tiles.length) {
-    const mini = node("div", undefined, "rpg-mini-map");
-    mini.setAttribute("aria-label", "直近のキャリアマップ");
+    const mini = node("button", undefined, "rpg-mini-map");
+    mini.type = "button";
+    mini.title = "タップして推移グラフと全キャリアマップを開く";
+    mini.setAttribute("aria-label", "直近のキャリアマップと推移グラフを開く");
     for (const tile of tiles.slice(-12)) {
       const dot = node("span", CAREER_STATES[tile.state].symbol, `rpg-mini-tile state-${tile.state}`);
       dot.title = `${tile.year}年(${tile.age}歳) ${CAREER_STATES[tile.state].label}`;
       mini.append(dot);
     }
+    mini.addEventListener("click", () => {
+      if ($("menu-dialog") && !$("menu-dialog").open) {
+        $("menu-dialog").showModal();
+        $("live-life-chart")?.scrollIntoView?.({ block: "nearest" });
+      }
+    });
     foot.append(mini);
   }
   host.replaceChildren(header, svg, foot);
@@ -1983,7 +2015,12 @@ function renderCareerOddsPanel(state) {
   }
   const s = snap.switchAgeStats;
   addRow(`転職(${s.label})`, `増${Math.round(s.up * 100)}% 減${Math.round(s.down * 100)}%`);
-  details.append(list, node("p", "ゲームの仮定と公的統計の目安です（個人予測ではありません）。", "field-note"));
+  if (state.income > 0) {
+    const est = japanTakeHomeEstimate(state.income);
+    addRow("実効手取り目安", `約${nf.format(Math.round(est.net))}万 (${Math.round(est.effectiveRate * 100)}%)`);
+    addRow("月額手取り目安", `約${est.monthlyNet.toFixed(1)}万円/月`);
+  }
+  details.append(list, node("p", "ゲームの仮定と公的統計・日本税制の目安です（家計計算は従来どおり76%）。", "field-note"));
   return details;
 }
 function aiReady() {
@@ -1994,6 +2031,8 @@ function renderAI() {
   const local = !aiState.cloud;
   const ready = aiReady();
   for (const id of ["quick-start", "demo-button", "resume-button"]) $(id).disabled = serverStale;
+  if (typeof document !== "undefined")
+    for (const chip of document.querySelectorAll(".preset-chip")) chip.disabled = serverStale;
   if (serverStale) $("ai-submit").disabled = true;
   $("ai-status").classList.toggle("is-generating", generating);
   $("event-card").setAttribute("aria-busy", String(generating));
@@ -2198,6 +2237,34 @@ $("profile-form").addEventListener("submit", (e) => {
     $("form-error").textContent = error.message;
   }
 });
+const CAREER_PRESETS = {
+  newgrad: {
+    label: "新卒ITエンジニア（22歳）",
+    profile: { age: 22, region: "metro", job: "tech", income: 380, savings: 80, stocks: 20, monthlyCost: 12, housing: "rent", rent: 8, ai: "daily", priority: "work", gender: "undisclosed", household: "solo", companyType: "small", workModel: "services", rank: "staff", company: "合成テック社（架空）", retirementAge: 65, pension: 170, tone: "realistic", partner: "solo", children: 0, childrenWish: "undecided" },
+  },
+  domestic: {
+    label: "国内大手・自社サービス（30歳）",
+    profile: { age: 30, region: "metro", job: "tech", income: 620, savings: 700, stocks: 250, monthlyCost: 14, housing: "rent", rent: 10, ai: "daily", priority: "work", gender: "undisclosed", household: "solo", companyType: "large", workModel: "product", rank: "lead", company: "国内大手プラットフォーム社（架空）", retirementAge: 65, pension: 190, tone: "realistic", partner: "unspecified", children: 0, childrenWish: "undecided" },
+  },
+  foreign: {
+    label: "外資系テック（32歳・ハイリスク高年収）",
+    profile: { age: 32, region: "metro", job: "tech", income: 920, savings: 1200, stocks: 500, monthlyCost: 18, housing: "rent", rent: 14, ai: "daily", priority: "work", gender: "undisclosed", household: "solo", companyType: "foreign", workModel: "product", rank: "lead", company: "外資系クラウド社（架空）", retirementAge: 65, pension: 200, tone: "realistic", partner: "unspecified", children: 0, childrenWish: "undecided" },
+  },
+  family: {
+    label: "家族と地方都市（35歳・持ち家）",
+    profile: { age: 35, region: "city", job: "office", income: 520, partnerIncome: 220, savings: 800, stocks: 200, monthlyCost: 22, housing: "own", homeValue: 3200, mortgage: 2400, mortgageYears: 25, mortgageRate: 1.4, rent: 0, ai: "sometimes", priority: "people", gender: "undisclosed", household: "care", companyType: "large", workModel: "inhouse", rank: "lead", company: "地方メーカー本社（架空）", retirementAge: 65, pension: 220, tone: "realistic", partner: "partner", children: 1, childStage: "young", childrenWish: "two" },
+  },
+};
+for (const button of document.querySelectorAll(".preset-chip")) {
+  button.addEventListener("click", () => {
+    const preset = CAREER_PRESETS[button.dataset.preset];
+    if (!preset) return;
+    game = createGame(preset.profile, "steady", crypto.getRandomValues(new Uint32Array(1))[0]);
+    remember = false;
+    showGame(true, true);
+    toast(`${preset.label}で開始しました。保存はオフです。`);
+  });
+}
 $("demo-button").addEventListener("click", () => {
   game = createGame(
     {
