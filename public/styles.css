@@ -3172,7 +3172,7 @@ button.rpg-mini-map:hover { border-color: var(--gold); }
 .whatif-dialog {
   width: min(1020px, 95vw);
   max-height: 92vh;
-  padding: 16px 20px;
+  padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 .whatif-dialog h2 {
   font-size: 20px;
