@@ -33,6 +33,7 @@ import {
   residenceName,
   replay,
   compareWorlds,
+  simulateWhatIfRoutes,
   eventFor,
   encodeSave,
   decodeSave,
@@ -59,6 +60,9 @@ import {
   COMPANY_DISCOVERY_NOTE,
   lifeStory,
   lifeChartSeries,
+  careerAchievements,
+  careerTitle,
+  japanIncomeBracket,
   shareCardContent,
   wrapCardText,
   peakRankLabel,
@@ -600,7 +604,7 @@ function renderCareerResume() {
   card.setAttribute("aria-labelledby", "resume-title");
   const title = node("h3", "勤務先と役割");
   title.id = "resume-title";
-  card.append(renderLifeStory(), renderLifeChart(game), renderShareCard(), title, node("p", `${game.profile.age}歳から${game.age}歳まで・${game.decisions.length}年間。ゲーム内の架空の経歴で、実際の職務経歴を証明するものではありません。`, "resume-period"));
+  card.append(renderLifeStory(), ...(typeof renderAchievementsPanel === "function" ? [renderAchievementsPanel(game)] : []), renderLifeChart(game), renderShareCard(), title, node("p", `${game.profile.age}歳から${game.age}歳まで・${game.decisions.length}年間。ゲーム内の架空の経歴で、実際の職務経歴を証明するものではありません。`, "resume-period"));
   const timeline = node("ol", undefined, "resume-timeline");
   for (const t of record.tenures) {
     const row = node("li");
@@ -926,6 +930,9 @@ function renderRevealedStatus() {
   renderCareerMap($("career-map"), state);
   if ($("live-life-chart") && typeof renderLifeChart === "function")
     $("live-life-chart").replaceChildren(renderLifeChart(state));
+  if ($("live-achievements") && typeof renderAchievementsPanel === "function")
+    $("live-achievements").replaceChildren(renderAchievementsPanel(state));
+  if (typeof checkNewAchievements === "function") checkNewAchievements(state);
   $("chapter-label").textContent = state.ended
     ? "EPILOGUE · これまでの歩み"
     : `${state.decisions.length}年が経過 / ${state.retired ? "仕事を手放した先の暮らし" : "あなたのキャリアの物語"}`;
@@ -1031,8 +1038,27 @@ function appendTimelineYear(h, index, target = $("journey-years")) {
   const row = node("article", undefined, `journey-year${toneClass}`);
   row.dataset.year = h.year;
   row.tabIndex = -1;
+  const eyebrow = node("p", `${h.year}年 / ${h.age}歳`, "eyebrow");
+  const stamp = h.outcome?.promotion
+    ? ["★ 昇格", "is-good"]
+    : h.incident?.tone === "hard"
+      ? ["⚡ 波乱", "is-hard"]
+      : h.incident?.tone === "good" || ["scout", "promotionOffer"].includes(h.incident?.id)
+        ? ["✨ 好機", "is-good"]
+        : h.choice === "switch"
+          ? ["⇄ 転職", "is-move"]
+          : ["startup", "opportunity"].includes(h.choice)
+            ? ["◆ 起業", "is-move"]
+            : h.outcome?.kind === "success"
+              ? ["◎ 手応え", "is-good"]
+              : h.outcome?.kind === "setback" || h.outcome?.kind === "failure"
+                ? ["▲ 苦戦", "is-hard"]
+                : ["rest", "recover", "careLeave"].includes(h.choice)
+                  ? ["☕ ひと休み", "is-calm"]
+                  : null;
+  if (stamp) eyebrow.append(node("span", stamp[0], `timeline-stamp ${stamp[1]}`));
   row.append(
-    node("p", `${h.year}年 / ${h.age}歳`, "eyebrow"),
+    eyebrow,
     node("h3", timelineHeading(h, index)),
   );
   if (index === 0 || game.directionBlocks?.some(([start]) => start === index))
@@ -1792,8 +1818,24 @@ function renderRpgStage(state) {
     office: "いまの職場で働く",
   }[sceneKind];
   const header = node("div", undefined, "rpg-stage-head");
+  const titleInfo = typeof careerTitle === "function" ? careerTitle(state) : null;
+  const achInfo = typeof careerAchievements === "function" ? careerAchievements(state) : null;
   header.append(
     node("span", `YEAR ${state.year} · AGE ${state.age}`),
+  );
+  if (titleInfo && achInfo) {
+    const badgeBtn = node("button", `[${titleInfo.badge}] ${titleInfo.title} · 🏆 ${achInfo.unlocked.length}/${achInfo.total}`, "rpg-title-pill");
+    badgeBtn.type = "button";
+    badgeBtn.title = "タップしてキャリア称号と実績一覧を開く";
+    badgeBtn.addEventListener("click", () => {
+      if ($("menu-dialog") && !$("menu-dialog").open) {
+        $("menu-dialog").showModal();
+        $("live-achievements")?.scrollIntoView?.({ block: "nearest" });
+      }
+    });
+    header.append(badgeBtn);
+  }
+  header.append(
     node("span", `${stageLabel}${w ? ` / ${w.economy.label}` : ""}`),
   );
   const wide = typeof window !== "undefined" && window.innerWidth > 640;
@@ -2051,9 +2093,64 @@ function renderCareerOddsPanel(state) {
     const est = japanTakeHomeEstimate(state.income);
     addRow("実効手取り目安", `約${nf.format(Math.round(est.net))}万 (${Math.round(est.effectiveRate * 100)}%)`);
     addRow("月額手取り目安", `約${est.monthlyNet.toFixed(1)}万円/月`);
+    if (typeof japanIncomeBracket === "function") {
+      const bracket = japanIncomeBracket(state.income);
+      addRow("日本の給与帯", `${bracket.topPercentLabel}`, bracket.tier === "legend" || bracket.tier === "elite" || bracket.tier === "high" ? "is-good" : "");
+    }
   }
-  details.append(list, node("p", "ゲームの仮定と公的統計・日本税制の目安です（家計計算は従来どおり76%）。", "field-note"));
+  details.append(list, node("p", "ゲームの仮定と公的統計（国税庁令和5年分・厚労省令和6年）・日本税制の目安です（家計計算は従来どおり76%）。", "field-note"));
   return details;
+}
+let knownAchievementSeed = null;
+let knownAchievementIds = new Set();
+function checkNewAchievements(state) {
+  if (!state || typeof careerAchievements !== "function") return;
+  const runKey = `${state.seed}:${state.profile?.age}:${state.profile?.company}`;
+  const current = careerAchievements(state);
+  const currentIds = new Set(current.unlocked.map((a) => a.id));
+  if (knownAchievementSeed !== runKey || state.decisions.length === 0) {
+    knownAchievementSeed = runKey;
+    knownAchievementIds = currentIds;
+    return;
+  }
+  const newly = current.unlocked.filter((a) => !knownAchievementIds.has(a.id));
+  knownAchievementIds = currentIds;
+  if (newly.length) {
+    toast(`🏆 実績解除：${newly[0].icon} ${newly[0].name}${newly.length > 1 ? ` ほか${newly.length - 1}件` : ""}`);
+  }
+}
+function renderAchievementsPanel(state) {
+  const wrap = node("div", undefined, "achievements-card");
+  if (!state || typeof careerTitle !== "function" || typeof careerAchievements !== "function") return wrap;
+  const t = careerTitle(state);
+  const ach = careerAchievements(state);
+  const peakIncome = Math.max(state.income ?? 0, ...(state.history ?? []).map((h) => h.income ?? 0));
+  const bracket = japanIncomeBracket(peakIncome);
+  const head = node("div", undefined, "achievements-head");
+  const rankBadge = node("span", t.badge, `career-rank-badge rank-${t.badge.toLowerCase()}`);
+  const copy = node("div");
+  copy.append(
+    node("p", "現在のキャリア称号", "eyebrow"),
+    node("h4", t.title),
+    node("p", `${t.subtitle} / ピーク年収帯：${bracket.band}（${bracket.topPercentLabel}・${bracket.source}）`, "field-note"),
+  );
+  head.append(rankBadge, copy, node("span", `🏆 ${ach.unlocked.length} / ${ach.total}`, "achievements-count"));
+  const grid = node("ul", undefined, "achievements-grid");
+  grid.setAttribute("role", "list");
+  for (const item of ach.unlocked) {
+    const li = node("li", undefined, "achievement-tile is-unlocked");
+    li.title = item.hint;
+    li.append(node("span", item.icon, "achievement-icon"), node("b", item.name), node("small", item.hint));
+    grid.append(li);
+  }
+  for (const item of ach.locked) {
+    const li = node("li", undefined, "achievement-tile is-locked");
+    li.title = item.hint;
+    li.append(node("span", "?", "achievement-icon"), node("b", item.name), node("small", item.hint));
+    grid.append(li);
+  }
+  wrap.append(head, grid);
+  return wrap;
 }
 function aiReady() {
   return Boolean(!serverStale && !aiTesting && aiState?.ready && (!aiState.cloud || hosted || cloudConsented));
@@ -2216,6 +2313,90 @@ function openComparison() {
   $("comparison").replaceChildren(grid);
   $("compare-dialog").showModal();
 }
+let whatIfSeedOffset = 0;
+function renderWhatIfResults() {
+  if (!game || !$("whatif-results")) return;
+  const years = Number($("whatif-years")?.value || 10);
+  const sim = simulateWhatIfRoutes(game, { runs: 20, years, seedOffset: whatIfSeedOffset });
+  $("whatif-caption").textContent =
+    `${sim.fromAge}歳（年収 ${nf.format(sim.baseIncome)}万円 / 純資産 ${nf.format(sim.baseNetWorth)}万円）から ${sim.toAge}歳まで、同じエンジンで20通りの未来を試算しました。`;
+  const maxIncome = Math.max(100, ...sim.routes.map((r) => r.p75Income));
+  const maxWorth = Math.max(100, ...sim.routes.map((r) => Math.abs(r.p75NetWorth)), ...sim.routes.map((r) => Math.abs(r.medianNetWorth)));
+  const signed = (n) => `${n >= 0 ? "+" : "−"}${nf.format(Math.abs(n))}`;
+  const cards = [];
+  for (const r of sim.routes) {
+    const card = node("article", undefined, `whatif-card route-${r.id}`);
+    const head = node("div", undefined, "whatif-card-head");
+    head.append(node("span", r.icon, "whatif-icon"), node("h3", r.label));
+    const incDiff = r.medianIncome - sim.baseIncome;
+    const nwDiff = r.medianNetWorth - sim.baseNetWorth;
+    const metrics = node("dl", undefined, "whatif-metrics");
+    const addM = (label, main, sub, barPct, tier) => {
+      const box = node("div", undefined, "whatif-metric");
+      box.append(node("dt", label), node("dd", main));
+      box.append(node("small", sub, "whatif-range"));
+      const bar = node("div", undefined, "whatif-bar");
+      const fill = node("span", undefined, `whatif-bar-fill ${tier}`);
+      fill.style.width = `${Math.max(4, Math.min(100, Math.round(barPct)))}%`;
+      bar.append(fill);
+      box.append(bar);
+      metrics.append(box);
+    };
+    addM(
+      "年収（中央値）",
+      `${nf.format(r.medianIncome)}万円（${signed(incDiff)}）`,
+      `下位25% ${nf.format(r.p25Income)}万 〜 上位25% ${nf.format(r.p75Income)}万`,
+      (r.medianIncome / maxIncome) * 100,
+      incDiff >= 100 ? "is-up" : incDiff < 0 ? "is-down" : "is-mid",
+    );
+    addM(
+      "純資産（中央値）",
+      `${nf.format(r.medianNetWorth)}万円（${signed(nwDiff)}）`,
+      `下位25% ${nf.format(r.p25NetWorth)}万 〜 上位25% ${nf.format(r.p75NetWorth)}万`,
+      (Math.max(0, r.medianNetWorth) / maxWorth) * 100,
+      nwDiff >= 500 ? "is-up" : nwDiff < 0 ? "is-down" : "is-mid",
+    );
+    const pills = node("div", undefined, "choice-risk-pills");
+    pills.append(
+      node("span", `昇格 ${Math.round(r.promotionRate * 100)}%`, r.promotionRate >= 0.35 ? "risk-pill is-good" : "risk-pill"),
+      node("span", `ゆとり中央値 ${r.medianHealth}`, r.medianHealth < 45 ? "risk-pill is-caution" : "risk-pill is-stat"),
+      node("span", `休職 ${Math.round(r.mentalLeaveRate * 100)}%`, r.mentalLeaveRate >= 0.15 ? "risk-pill is-high" : r.mentalLeaveRate >= 0.08 ? "risk-pill is-caution" : "risk-pill"),
+      node("span", `人員整理 ${Math.round(r.layoffRate * 100)}%`, r.layoffRate >= 0.15 ? "risk-pill is-caution" : "risk-pill"),
+    );
+    if (r.id === "startup" && r.closureRate > 0) {
+      pills.append(node("span", `事業撤退 ${Math.round(r.closureRate * 100)}%`, "risk-pill is-high"));
+    }
+    const act = node("button", "この方向で動く ↗", "button secondary small whatif-go");
+    act.type = "button";
+    act.disabled = game.ended || generating || timelineRevealing();
+    act.addEventListener("click", () => {
+      $("whatif-dialog").close();
+      if (r.id === "foreign" || r.id === "large") {
+        openCareer("switch");
+      } else if (r.id === "startup") {
+        if (availableChoices(game).includes("startup")) openCareer("startup");
+        else commitChoice("explore");
+      } else {
+        commitChoice(availableChoices(game).includes("promote") ? "promote" : "focus");
+      }
+    });
+    card.append(head, node("p", r.note, "field-note"), metrics, pills, act);
+    cards.push(card);
+  }
+  $("whatif-results").replaceChildren(...cards);
+}
+function openWhatIfDialog() {
+  if (!game) return;
+  renderWhatIfResults();
+  $("whatif-dialog").showModal();
+}
+$("whatif-button")?.addEventListener("click", openWhatIfDialog);
+$("whatif-years")?.addEventListener("change", renderWhatIfResults);
+$("whatif-reroll")?.addEventListener("click", () => {
+  whatIfSeedOffset++;
+  renderWhatIfResults();
+});
+$("whatif-dialog")?.addEventListener("close", () => $("whatif-button")?.focus());
 for (const [trigger, dialog] of [
   ["about-button", "about-dialog"],
   ["assumptions-button", "assumptions-dialog"],

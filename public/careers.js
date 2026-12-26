@@ -895,3 +895,123 @@ export function lifeChartSeries(game) {
     minSavings,
   };
 }
+
+// National Tax Agency (国税庁) 令和5年分 民間給与実態統計調査 (published 2024):
+// 1-year salaried worker annual salary bands & approximate top-share thresholds.
+const NTA_SALARY_BANDS = Object.freeze([
+  { min: 2000, band: "2,000万円超", topPercentLabel: "上位約0.6%帯", tier: "legend" },
+  { min: 1500, band: "1,500〜2,000万円帯", topPercentLabel: "上位約1.4%帯", tier: "elite" },
+  { min: 1000, band: "1,000万円超", topPercentLabel: "上位約5.5%帯", tier: "high" },
+  { min: 900, band: "900〜1,000万円帯", topPercentLabel: "上位約7.7%帯", tier: "high" },
+  { min: 800, band: "800〜900万円帯", topPercentLabel: "上位約11%帯", tier: "upper" },
+  { min: 700, band: "700〜800万円帯", topPercentLabel: "上位約16%帯", tier: "upper" },
+  { min: 600, band: "600〜700万円帯", topPercentLabel: "上位約23%帯", tier: "mid-high" },
+  { min: 500, band: "500〜600万円帯", topPercentLabel: "上位約34%帯", tier: "mid" },
+  { min: 400, band: "400〜500万円帯", topPercentLabel: "上位約50%帯（平均460万円前後）", tier: "mid" },
+  { min: 300, band: "300〜400万円帯", topPercentLabel: "中央値付近（300〜400万円帯）", tier: "base" },
+]);
+
+export function japanIncomeBracket(income) {
+  const value = Math.round(Number(income) || 0);
+  if (value <= 0) {
+    return {
+      band: "収入なし・休養中",
+      topPercentLabel: "給与収入なし",
+      tier: "none",
+      source: "国税庁「令和5年分 民間給与実態統計調査」",
+    };
+  }
+  const found = NTA_SALARY_BANDS.find((b) => value >= b.min) ?? {
+    band: "300万円以下",
+    topPercentLabel: "300万円以下帯（全体の約34%）",
+    tier: "base",
+  };
+  return {
+    ...found,
+    source: "国税庁「令和5年分 民間給与実態統計調査」",
+  };
+}
+
+// Purely derived from game state & history (presentation-only, save-compatible).
+export const CAREER_ACHIEVEMENTS = Object.freeze([
+  { id: "firstPromo", icon: "▲", name: "初昇格", hint: "社内で昇格を勝ち取る", check: (g) => (g.history ?? []).some((h) => h.outcome?.promotion) },
+  { id: "execRank", icon: "♛", name: "トップ層の階段", hint: "部長級または上級専門職に到達", check: (g) => ["director", "principal"].includes(g.position?.rank) || (g.history ?? []).some((h) => ["director", "principal"].includes(h.position?.rank)) },
+  { id: "income1000", icon: "★", name: "年収1,000万円の大台", hint: "年収1,000万円に到達（日本の給与所得者の上位約5.5%帯）", check: (g) => Math.max(g.income ?? 0, ...(g.history ?? []).map((h) => h.income ?? 0)) >= 1000 },
+  { id: "foreignChallenge", icon: "✈", name: "外資系チャレンジャー", hint: "外資系企業で働く", check: (g) => g.employer?.companyType === "foreign" || (g.history ?? []).some((h) => h.employer?.companyType === "foreign") },
+  { id: "careerHopper", icon: "⇄", name: "越境キャリア", hint: "転職を2回以上経験する", check: (g) => (g.history ?? []).filter((h) => h.choice === "switch").length >= 2 },
+  { id: "founder", icon: "◆", name: "起業家の第一歩", hint: "自分の事業を立ち上げる", check: (g) => g.employer?.kind === "venture" || (g.history ?? []).some((h) => h.employer?.kind === "venture" || ["startup", "opportunity"].includes(h.choice)) },
+  { id: "profitableVenture", icon: "◎", name: "黒字経営", hint: "自分の事業で赤字なしの年を達成", check: (g) => (g.history ?? []).some((h) => h.employer?.kind === "venture" && h.outcome?.kind === "success" && !h.outcome?.deficit) },
+  { id: "homeOwner", icon: "⌂", name: "マイホーム取得", hint: "持ち家を手に入れる", check: (g) => g.housing === "own" || (g.history ?? []).some((h) => h.choice === "home") },
+  { id: "netWorth5000", icon: "¥", name: "純資産5,000万円", hint: "純資産5,000万円を突破", check: (g) => Math.max(g.savings ?? 0, ...(g.history ?? []).map((h) => h.savings ?? 0)) >= 5000 },
+  { id: "netWorth100m", icon: "✦", name: "億り人（純資産1億円）", hint: "純資産1億円に到達", check: (g) => Math.max(g.savings ?? 0, ...(g.history ?? []).map((h) => h.savings ?? 0)) >= 10000 },
+  { id: "study1000", icon: "+", name: "学びの探究者", hint: "累計学習1,000時間を達成", check: (g) => (g.studyHours ?? 0) >= 1000 },
+  { id: "comeback", icon: "↺", name: "逆境からの復活", hint: "人員整理や休職の後に再び働く", check: (g) => {
+    const hist = g.history ?? [];
+    const hit = hist.findIndex((h) => ["layoff", "burnout", "harassmentLeave"].includes(h.incident?.id));
+    return hit >= 0 && hist.slice(hit + 1).some((h) => h.salary > 0 && h.employer?.kind !== "seeking");
+  } },
+  { id: "wellbeing80", icon: "♥", name: "心身ゆとりマスター", hint: "心と体のゆとり80以上を達成", check: (g) => (g.health ?? 0) >= 80 || (g.history ?? []).some((h) => (h.health ?? 0) >= 80) },
+  { id: "fullRun", icon: "⚑", name: "キャリア完走", hint: "定年・退職の節目まで走り切る", check: (g) => !!(g.retired || g.ended) },
+]);
+
+export function careerAchievements(game) {
+  const unlocked = [];
+  const locked = [];
+  for (const item of CAREER_ACHIEVEMENTS) {
+    const entry = { id: item.id, icon: item.icon, name: item.name, hint: item.hint };
+    if (item.check(game)) unlocked.push(entry);
+    else locked.push(entry);
+  }
+  return { unlocked, locked, total: CAREER_ACHIEVEMENTS.length };
+}
+
+export function careerTitle(game) {
+  const hist = game.history ?? [];
+  const moves = hist.filter((h) => h.choice === "switch").length;
+  const peakIncome = Math.max(game.income ?? 0, ...hist.map((h) => h.income ?? 0));
+  const netWorth = game.savings ?? 0;
+  const rank = game.position?.rank ?? "unspecified";
+
+  if (game.retired || game.ended) {
+    if (netWorth >= 10000) return { badge: "S", title: "資産1億のレジェンド完走者", subtitle: "仕事と資産形成をやり切った第二章" };
+    if (peakIncome >= 1000 && (game.health ?? 0) >= 60) return { badge: "S", title: "実力とゆとりの完走者", subtitle: "高収入と暮らしの両立を駆け抜けた" };
+    if (hist.some((h) => h.employer?.kind === "venture")) return { badge: "A", title: "挑戦を続けた自由な起業家", subtitle: "自分の手で仕事をつくった軌跡" };
+    return { badge: "A", title: "自分らしく歩んだセカンドライフ", subtitle: "積み重ねた経験とつながりの先へ" };
+  }
+  if (game.employer?.kind === "venture") {
+    return netWorth >= 5000
+      ? { badge: "S", title: "軌道に乗せた実力派起業家", subtitle: "事業と資産を両輪で伸ばす経営者" }
+      : { badge: "A", title: "独立に挑むチャレンジャー起業家", subtitle: "自分の看板で市場に挑む日々" };
+  }
+  if (game.employer?.kind === "seeking") {
+    return { badge: "B", title: "次の一手を探る再起の旅人", subtitle: "経験を抱えて新しい舞台を探す途中" };
+  }
+  if (game.employer?.companyType === "foreign") {
+    if (["director", "principal"].includes(rank) || peakIncome >= 1400) {
+      return { badge: "S", title: "外資系トップ層のエリート実力派", subtitle: "高い成果と市場価値で渡り歩く" };
+    }
+    return { badge: "A", title: "外資系を渡り歩く実力派", subtitle: "成果主義の荒波で腕を磨く" };
+  }
+  if (["director", "principal"].includes(rank)) {
+    return { badge: "S", title: rank === "principal" ? "現場を導く上級スペシャリスト" : "組織を背負う叩き上げの部長", subtitle: "長年の実績が実を結んだ到達点" };
+  }
+  if (["manager", "specialist"].includes(rank)) {
+    return { badge: "A", title: rank === "specialist" ? "専門性で頼られるプロフェッショナル" : "チームを率いる中核リーダー", subtitle: "責任と裁量が大きく広がる時期" };
+  }
+  if (netWorth >= 5000) {
+    return { badge: "A", title: "堅実に築く資産形成の達人", subtitle: "お金の安心感を土台に選べる立場" };
+  }
+  if (moves >= 2) {
+    return { badge: "A", title: "環境を切り拓く越境キャリア", subtitle: "複数の職場を経験し視野を広げる" };
+  }
+  if ((game.studyHours ?? 0) >= 700) {
+    return { badge: "B", title: "学び続ける静かな探究者", subtitle: "日々の積み上げが次の武器になる" };
+  }
+  if (game.family?.childAges?.length > 0 && (game.health ?? 0) >= 65) {
+    return { badge: "A", title: "仕事と家族を守るバランス派", subtitle: "大切な人との時間も手放さない" };
+  }
+  if ((game.age ?? 30) <= 26) {
+    return { badge: "C", title: "駆け出しのチャレンジャー", subtitle: "経験とスキルをぐんぐん吸収する時期" };
+  }
+  return { badge: "B", title: "キャリアを磨く堅実な働き手", subtitle: "日々の仕事から次の一手を探る" };
+}

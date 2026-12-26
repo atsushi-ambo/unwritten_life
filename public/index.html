@@ -772,7 +772,7 @@
         <div class="game-top">
           <button id="back-setup" class="text-button">
             ← 現在地を設定しなおす</button
-          ><span id="world-badge" class="pill"></span><button id="menu-button" class="button secondary small" type="button">メニュー</button>
+          ><span id="world-badge" class="pill"></span><div class="game-top-actions"><button id="whatif-button" class="button secondary small" type="button">🎲 別ルート試算</button><button id="menu-button" class="button secondary small" type="button">メニュー</button></div>
 
         </div>
         <div class="section-heading">
@@ -869,6 +869,7 @@
               class="world-context"
               aria-label="世界と家族の状況"
             ></section></section>
+<section><h3>キャリア称号・実績</h3>            <section id="live-achievements" class="achievements-section" aria-label="キャリア称号と実績"></section></section>
 <section>            <section id="live-life-chart" aria-label="これまでの年収と純資産の推移"></section></section>
 <section>            <section id="career-map" class="career-map" aria-label="キャリアマップ"></section></section>
 <section>            <details class="model-notes">
@@ -1292,6 +1293,28 @@
       </form>
       <p class="field-note">
         AIが挙げた企業の実在・事業・職務は未確認です。転職・役割・給与・AI普及や企業の未来はゲーム内の仮定です。
+      </p>
+    </dialog>
+    <dialog id="whatif-dialog" class="whatif-dialog" aria-labelledby="whatif-title">
+      <div class="dialog-top">
+        <p class="eyebrow">WHAT-IF LAB · 20通りの未来比較</p>
+        <button class="close-button" data-close aria-label="閉じる">×</button>
+      </div>
+      <h2 id="whatif-title">もし別の道を選んだら？（20回シミュレーション）</h2>
+      <p id="whatif-caption" class="field-note"></p>
+      <div class="whatif-controls">
+        <label>比較期間
+          <select id="whatif-years">
+            <option value="5">5年後</option>
+            <option value="10" selected>10年後</option>
+            <option value="15">15年後</option>
+          </select>
+        </label>
+        <button id="whatif-reroll" type="button" class="button secondary small">🎲 別の20通りを回す</button>
+      </div>
+      <div id="whatif-results" class="whatif-grid"></div>
+      <p class="field-note">
+        今の現在地（年齢・年収・資産・役職・スキル）から、同じゲームエンジンで20通りの乱数を回した分布です。ゲーム内の仮定であり、実際の将来を予測するものではありません。
       </p>
     </dialog>
     <dialog id="compare-dialog">
