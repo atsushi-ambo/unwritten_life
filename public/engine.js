@@ -4839,3 +4839,165 @@ export function branchReview(g) {
     return result;
   });
 }
+
+// Pure Monte Carlo projection from the player's current state across 4 career
+// routes using the real advance() engine across `runs` distinct seeds.
+// Never mutates `game` or changes saved history/hashes.
+export function simulateWhatIfRoutes(game, { runs = 20, years = 10, seedOffset = 0 } = {}) {
+  const count = clamp(Math.round(runs), 5, 50);
+  const horizon = clamp(Math.round(years), 3, 20);
+  const role = game.employer?.role && game.employer.role !== "other" ? game.employer.role : "tech";
+  const workModel = game.employer?.workModel ?? game.profile?.workModel ?? "unknown";
+  const canStartup = !game.retired && game.employer?.kind !== "venture" && game.cash >= 60;
+
+  const routeDefs = [
+    {
+      id: "stay",
+      label: "今の職場で上を狙う",
+      icon: "🏢",
+      note: "昇格・成果重視で現職を継続",
+      firstDecision: (s) => (inCompany(s) && nextRank(s.position?.rank) ? "promote" : "focus"),
+      followDecision: (s, step) => {
+        if (onMentalLeave(s)) return "rest";
+        if (s.employer.kind === "seeking") return { id: "switch", target: "custom", name: "再就職先（試算）", role, companyType: "large", workModel, candidateKind: "fictional", intent: "再就職して立て直す" };
+        if (step % 3 === 0 && inCompany(s) && nextRank(s.position?.rank)) return "promote";
+        return s.health < 35 ? "rest" : "focus";
+      },
+    },
+    {
+      id: "foreign",
+      label: "外資系へ転職する",
+      icon: "🌏",
+      note: "高年収上限・成果主義・人員整理リスク高",
+      firstDecision: () => ({
+        id: "switch",
+        target: "custom",
+        name: "外資系テック社（試算）",
+        role,
+        companyType: "foreign",
+        workModel: workModel === "unknown" ? "product" : workModel,
+        candidateKind: "fictional",
+        intent: "外資系企業へ転職して市場価値を試す",
+      }),
+      followDecision: (s, step) => {
+        if (onMentalLeave(s)) return "rest";
+        if (s.employer.kind === "seeking") return { id: "switch", target: "custom", name: "次の外資系企業（試算）", role, companyType: "foreign", workModel, candidateKind: "fictional", intent: "次の職場で再起する" };
+        if (step % 4 === 0 && inCompany(s) && nextRank(s.position?.rank)) return "promote";
+        return s.health < 35 ? "rest" : "focus";
+      },
+    },
+    {
+      id: "large",
+      label: "国内大手へ転職する",
+      icon: "🏛",
+      note: "安定性と待遇のバランス重視",
+      firstDecision: () => ({
+        id: "switch",
+        target: "custom",
+        name: "国内大手企業（試算）",
+        role,
+        companyType: "large",
+        workModel,
+        candidateKind: "fictional",
+        intent: "国内大手へ転職して腰を据えて働く",
+      }),
+      followDecision: (s, step) => {
+        if (onMentalLeave(s)) return "rest";
+        if (s.employer.kind === "seeking") return { id: "switch", target: "custom", name: "次の国内大手（試算）", role, companyType: "large", workModel, candidateKind: "fictional", intent: "再び安定した職場へ移る" };
+        if (step % 4 === 0 && inCompany(s) && nextRank(s.position?.rank)) return "promote";
+        return s.health < 35 ? "rest" : "focus";
+      },
+    },
+    {
+      id: "startup",
+      label: canStartup ? "独立・起業に挑む" : "小さく副業・新規開拓に挑む",
+      icon: "🚀",
+      note: canStartup ? "ハイリスク・上限青天井の独立ルート" : "現金60万円未満のため副業・開拓から試算",
+      firstDecision: () => (canStartup ? { id: "startup", venture: "ai", name: "独立事業（試算）" } : "explore"),
+      followDecision: (s) => {
+        if (onMentalLeave(s)) return "rest";
+        if (s.employer.kind === "seeking") return { id: "switch", target: "custom", name: "再就職先（試算）", role, companyType: "small", workModel, candidateKind: "fictional", intent: "撤退後に再就職して立て直す" };
+        if (s.employer.kind === "venture") {
+          if (s.businessStage === "setback") return "pivot";
+          if (s.businessStage === "growing" && s.cash >= 140) return "expand";
+          return "focus";
+        }
+        return s.health < 35 ? "rest" : "explore";
+      },
+    },
+  ];
+
+  const quantile = (sorted, q) => {
+    if (!sorted.length) return 0;
+    const pos = (sorted.length - 1) * q;
+    const lo = Math.floor(pos), hi = Math.ceil(pos);
+    return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo));
+  };
+
+  const baseSeed = ((game.seed ?? 1) >>> 0) + (seedOffset * 7919);
+  const startStep = (game.history ?? []).length;
+
+  const routes = routeDefs.map((def, routeIdx) => {
+    const incomes = [], netWorths = [], healths = [];
+    let mentalLeaves = 0, layoffs = 0, promotions = 0, closures = 0;
+
+    for (let r = 0; r < count; r++) {
+      // Fork state cleanly with an independent seed for future draws only.
+      let sim = {
+        ...game,
+        seed: (baseSeed + (r + 1) * 104729 + routeIdx * 13007) >>> 0,
+        scenes: {},
+      };
+      for (let y = 0; y < horizon; y++) {
+        if (sim.ended || sim.retired) break;
+        const raw = y === 0 ? def.firstDecision(sim) : def.followDecision(sim, y);
+        const allowed = availableChoices(sim);
+        const chosen = allowed.includes(decisionId(raw)) ? raw : (allowed.includes("focus") ? "focus" : allowed[0]);
+        if (!chosen) break;
+        sim = advance(sim, chosen);
+      }
+      const future = sim.history.slice(startStep);
+      incomes.push(Math.round(sim.income));
+      netWorths.push(Math.round(sim.savings));
+      healths.push(Math.round(sim.health));
+      if (future.some((h) => ["burnout", "harassmentLeave"].includes(h.incident?.id))) mentalLeaves++;
+      if (future.some((h) => h.incident?.id === "layoff")) layoffs++;
+      if (future.some((h) => h.outcome?.promotion)) promotions++;
+      if (future.some((h) => h.outcome?.kind === "failure")) closures++;
+    }
+
+    incomes.sort((a, b) => a - b);
+    netWorths.sort((a, b) => a - b);
+    healths.sort((a, b) => a - b);
+
+    return {
+      id: def.id,
+      label: def.label,
+      icon: def.icon,
+      note: def.note,
+      completedRuns: count,
+      medianIncome: quantile(incomes, 0.5),
+      p25Income: quantile(incomes, 0.25),
+      p75Income: quantile(incomes, 0.75),
+      medianNetWorth: quantile(netWorths, 0.5),
+      p25NetWorth: quantile(netWorths, 0.25),
+      p75NetWorth: quantile(netWorths, 0.75),
+      medianHealth: quantile(healths, 0.5),
+      mentalLeaveRate: mentalLeaves / count,
+      layoffRate: layoffs / count,
+      promotionRate: promotions / count,
+      closureRate: closures / count,
+    };
+  });
+
+  return {
+    runs: count,
+    years: horizon,
+    seedOffset,
+    fromAge: game.age,
+    toAge: Math.min(game.profile.retirementAge ?? 65, game.age + horizon),
+    baseIncome: Math.round(game.income),
+    baseNetWorth: Math.round(game.savings),
+    routes,
+  };
+}

@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  CAREER_ACHIEVEMENTS,
+  careerAchievements,
+  careerTitle,
+  japanIncomeBracket,
+} from "../public/careers.js";
+import {
+  PROFILE_DEFAULTS,
+  advance,
+  advanceDirection,
+  createGame,
+  encodeSave,
+  simulateWhatIfRoutes,
+} from "../public/engine.js";
+
+function sampleProfile(overrides = {}) {
+  return {
+    ...PROFILE_DEFAULTS,
+    age: 30,
+    region: "metro",
+    job: "tech",
+    priority: "work",
+    ai: "daily",
+    gender: "undisclosed",
+    household: "solo",
+    companyType: "large",
+    company: "国内テック社（架空）",
+    workModel: "product",
+    income: 650,
+    savings: 400,
+    careerGoal: "growth",
+    ...overrides,
+  };
+}
+
+test("japanIncomeBracket maps annual income to NTA 2023 (Reiwa 5) salaried distribution tiers", () => {
+  assert.equal(japanIncomeBracket(280).band, "300万円以下");
+  assert.equal(japanIncomeBracket(460).band, "400〜500万円帯");
+  assert.match(japanIncomeBracket(460).topPercentLabel, /上位約50%/);
+  assert.equal(japanIncomeBracket(750).band, "700〜800万円帯");
+  assert.match(japanIncomeBracket(750).topPercentLabel, /上位約16%/);
+  assert.equal(japanIncomeBracket(1050).band, "1,000万円超");
+  assert.match(japanIncomeBracket(1050).topPercentLabel, /上位約5\.5%/);
+  assert.equal(japanIncomeBracket(2100).band, "2,000万円超");
+  assert.match(japanIncomeBracket(2100).topPercentLabel, /上位約0\.6%/);
+  assert.equal(japanIncomeBracket(0).band, "収入なし・休養中");
+});
+
+test("careerTitle evolves with career stage, employer type, rank, and achievements without mutating game", () => {
+  const rookie = createGame(sampleProfile({ age: 23, income: 380, rank: "staff" }), "steady", 101);
+  const rookieBefore = encodeSave(rookie);
+  const rookieTitle = careerTitle(rookie);
+  assert.ok(rookieTitle.title.length >= 3);
+  assert.ok(rookieTitle.badge.length >= 1);
+  assert.equal(encodeSave(rookie), rookieBefore);
+
+  const foreignLead = createGame(
+    sampleProfile({ age: 34, companyType: "foreign", income: 1200, rank: "manager" }),
+    "steady",
+    202,
+  );
+  const foreignTitle = careerTitle(foreignLead);
+  assert.match(foreignTitle.title, /外資|管理職|リーダー|実力/);
+
+  const founder = advance(
+    createGame(sampleProfile({ age: 33, savings: 1500, income: 800 }), "steady", 303),
+    { id: "startup", venture: "ai", name: "テスト工房" },
+  );
+  assert.match(careerTitle(founder).title, /起業|代表|経営/);
+
+  const retired = advance(
+    createGame(sampleProfile({ age: 64, retirementAge: 65, savings: 6000 }), "steady", 404),
+    "focus",
+  );
+  assert.match(careerTitle(retired).title, /完走|レジェンド|セカンド|自由/);
+});
+
+test("careerAchievements tracks unlockable milestones purely from game state and history", () => {
+  assert.ok(CAREER_ACHIEVEMENTS.length >= 10);
+  const base = createGame(sampleProfile({ income: 600, savings: 300 }), "steady", 505);
+  const initial = careerAchievements(base);
+  assert.equal(initial.total, CAREER_ACHIEVEMENTS.length);
+  assert.equal(initial.unlocked.length, 0);
+
+  const richForeign = {
+    ...createGame(
+      sampleProfile({ companyType: "foreign", income: 1100, savings: 5500, housing: "own", homeValue: 4000, mortgage: 1000 }),
+      "steady",
+      606,
+    ),
+    studyHours: 1200,
+    health: 85,
+  };
+  const progressed = careerAchievements(richForeign);
+  const ids = new Set(progressed.unlocked.map((a) => a.id));
+  assert.ok(ids.has("income1000"), "1000万プレイヤー unlocked");
+  assert.ok(ids.has("foreignChallenge"), "外資系チャレンジャー unlocked");
+  assert.ok(ids.has("netWorth5000"), "資産5,000万円突破 unlocked");
+  assert.ok(ids.has("homeOwner"), "マイホーム取得 unlocked");
+  assert.ok(ids.has("study1000"), "学びの探究者 unlocked");
+  assert.ok(ids.has("wellbeing80"), "心身ゆとりマスター unlocked");
+});
+
+test("simulateWhatIfRoutes runs deterministic 20-seed Monte Carlo comparison across 4 career routes without mutating game", () => {
+  const game = advanceDirection(
+    createGame(sampleProfile({ age: 30, income: 650, savings: 600 }), "steady", 707),
+    "focus",
+  ).game;
+  const before = encodeSave(game);
+
+  const result = simulateWhatIfRoutes(game, { runs: 20, years: 10, seedOffset: 0 });
+  assert.equal(encodeSave(game), before, "never mutates input game");
+  assert.equal(result.runs, 20);
+  assert.equal(result.years, 10);
+  assert.equal(result.routes.length, 4);
+
+  const ids = result.routes.map((r) => r.id);
+  assert.deepEqual(ids, ["stay", "foreign", "large", "startup"]);
+
+  for (const route of result.routes) {
+    assert.ok(route.label.length > 0);
+    assert.ok(route.completedRuns > 0);
+    assert.ok(Number.isFinite(route.medianIncome));
+    assert.ok(Number.isFinite(route.medianNetWorth));
+    assert.ok(route.p25Income <= route.medianIncome && route.medianIncome <= route.p75Income);
+    assert.ok(route.p25NetWorth <= route.medianNetWorth && route.medianNetWorth <= route.p75NetWorth);
+    assert.ok(route.mentalLeaveRate >= 0 && route.mentalLeaveRate <= 1);
+    assert.ok(route.layoffRate >= 0 && route.layoffRate <= 1);
+    assert.ok(route.promotionRate >= 0 && route.promotionRate <= 1);
+  }
+
+  // Deterministic for same seedOffset, distinct for different seedOffset
+  const same = simulateWhatIfRoutes(game, { runs: 20, years: 10, seedOffset: 0 });
+  assert.deepEqual(result, same);
+  const shifted = simulateWhatIfRoutes(game, { runs: 20, years: 10, seedOffset: 1 });
+  assert.notEqual(
+    JSON.stringify(result.routes.map((r) => [r.medianIncome, r.medianNetWorth])),
+    JSON.stringify(shifted.routes.map((r) => [r.medianIncome, r.medianNetWorth])),
+  );
+});

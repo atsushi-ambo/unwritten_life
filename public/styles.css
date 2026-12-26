@@ -3035,3 +3035,260 @@ button.rpg-mini-map:hover { border-color: var(--gold); }
     margin-top: 14px;
   }
 }
+
+/* RPG career title pill, timeline stamps, achievements shelf, and What-If 20-run lab */
+.game-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rpg-title-pill {
+  min-height: 0;
+  padding: 1px 7px;
+  border: 1px solid var(--gold);
+  background: #234157;
+  color: var(--gold);
+  font: 700 10.5px/1.4 var(--sans);
+  cursor: pointer;
+}
+.rpg-title-pill:hover,
+.rpg-title-pill:focus-visible {
+  background: var(--gold);
+  color: var(--window);
+}
+.timeline-stamp {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+.timeline-stamp.is-good { color: #245c3f; background: #e1f0e3; }
+.timeline-stamp.is-hard { color: #8c281b; background: #f8ded8; }
+.timeline-stamp.is-move { color: #1c4466; background: #dfecf5; }
+.timeline-stamp.is-calm { color: #546051; background: #eef1e6; }
+
+.achievements-card {
+  margin: 12px 0;
+  padding: 14px;
+  border: 3px solid var(--window);
+  background: #f5f3e3;
+  box-shadow: 4px 4px 0 #203b4326;
+}
+.achievements-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.achievements-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.achievements-head h4 {
+  margin: 2px 0;
+  font-size: 16px;
+  color: var(--window);
+}
+.achievements-head .eyebrow,
+.achievements-head .field-note {
+  margin: 0;
+}
+.career-rank-badge {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 3px solid var(--window);
+  font: 800 20px/1 Menlo, Consolas, monospace;
+  background: var(--gold);
+  color: var(--window);
+}
+.career-rank-badge.rank-s { background: #f5d483; border-color: #9e6e1d; color: #5c3b06; }
+.career-rank-badge.rank-a { background: #c9e2c7; border-color: #2c6244; color: #1c432d; }
+.career-rank-badge.rank-b { background: #d5e4ee; border-color: #2f5875; color: #1a374c; }
+.career-rank-badge.rank-c { background: #e8e6d8; border-color: #6b7265; color: #3d443a; }
+.achievements-count {
+  padding: 4px 9px;
+  border: 2px solid var(--window);
+  background: var(--window);
+  color: var(--gold);
+  font: 700 12px/1.2 Menlo, Consolas, var(--sans);
+  white-space: nowrap;
+}
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.achievement-tile {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 6px;
+  padding: 6px 8px;
+  border: 2px solid var(--line);
+  background: var(--white);
+}
+.achievement-tile.is-unlocked {
+  border-color: var(--green);
+  background: #edf4e4;
+}
+.achievement-tile.is-locked {
+  opacity: 0.62;
+  background: #efeee4;
+}
+.achievement-icon {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid currentColor;
+  font: 700 12px/1 Menlo, Consolas, monospace;
+  color: var(--window);
+  background: var(--gold);
+}
+.achievement-tile.is-locked .achievement-icon {
+  background: #dcdbd0;
+  color: var(--muted);
+}
+.achievement-tile b {
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.achievement-tile small {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.whatif-dialog {
+  width: min(1020px, 95vw);
+  max-height: 92vh;
+  padding: 16px 20px;
+}
+.whatif-dialog h2 {
+  font-size: 20px;
+  margin: 2px 0 4px;
+}
+.whatif-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 6px 0 10px;
+}
+.whatif-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.whatif-controls select {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+.whatif-controls .button.small {
+  min-height: 30px;
+  padding: 4px 12px;
+}
+.whatif-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.whatif-card {
+  padding: 9px 12px;
+  border: 3px solid var(--window);
+  background: var(--white);
+  box-shadow: 3px 3px 0 #203b4326;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.whatif-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.whatif-icon {
+  font-size: 16px;
+}
+.whatif-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--window);
+}
+.whatif-card > .field-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.whatif-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 2px 0;
+}
+.whatif-metric {
+  display: grid;
+  gap: 1px;
+}
+.whatif-metric dt {
+  font-size: 10px;
+  color: var(--muted);
+}
+.whatif-metric dd {
+  margin: 0;
+  font: 700 12.5px/1.3 Menlo, Consolas, var(--sans);
+  color: var(--ink);
+}
+.whatif-range {
+  font-size: 10px;
+  color: var(--muted);
+}
+.whatif-bar {
+  height: 6px;
+  border: 1px solid var(--window);
+  background: #e6e4d6;
+}
+.whatif-bar-fill {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #42745a 0 5px, #2f5742 5px 7px);
+}
+.whatif-bar-fill.is-up {
+  background: repeating-linear-gradient(90deg, #2d7a4f 0 5px, #1e5c39 5px 7px);
+}
+.whatif-bar-fill.is-down {
+  background: repeating-linear-gradient(90deg, #b33c2a 0 5px, #8c2a1b 5px 7px);
+}
+.whatif-go {
+  margin-top: auto;
+  align-self: flex-start;
+  min-height: 30px;
+  padding: 4px 12px;
+}
+@media (max-width: 640px) {
+  .whatif-grid,
+  .whatif-metrics {
+    grid-template-columns: 1fr;
+  }
+  .game-top-actions {
+    gap: 4px;
+  }
+  .rpg-title-pill {
+    font-size: 9.5px;
+  }
+}

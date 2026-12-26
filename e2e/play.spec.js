@@ -1114,3 +1114,27 @@ test("13-inch laptop viewport fits event card and 2x2 command grid in one screen
   expect(layout.eventTop).toBeLessThan(260);
   expect(layout.maxBottom).toBeLessThanOrEqual(740);
 });
+
+test("What-If 20-run simulator and live RPG career title & trophy shelf work cleanly", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#import-save-file").setInputFiles(saveFile(quietGame()));
+  await expect(page.locator("#whatif-button")).toBeVisible();
+  await page.locator("#whatif-button").click();
+  const dialog = page.locator("#whatif-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".whatif-card")).toHaveCount(4);
+  await expect(dialog).toContainText("外資系へ転職する");
+  await expect(dialog).toContainText("国内大手へ転職する");
+  await dialog.locator("#whatif-years").selectOption("5");
+  await expect(dialog.locator("#whatif-caption")).toContainText("歳まで");
+  await dialog.locator("#whatif-reroll").click();
+  await expect(dialog.locator(".whatif-card")).toHaveCount(4);
+  await expectFits(page);
+  await dialog.locator("[data-close]").click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#rpg-stage .rpg-title-pill")).toBeVisible();
+  await page.locator("#rpg-stage .rpg-title-pill").click();
+  await expect(page.locator("#menu-dialog")).toBeVisible();
+  await expect(page.locator("#live-achievements .achievements-card")).toBeVisible();
+  await expect(page.locator("#live-achievements .achievement-tile")).toHaveCount(14);
+});
