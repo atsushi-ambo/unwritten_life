@@ -63,6 +63,7 @@ import {
   careerAchievements,
   careerTitle,
   japanIncomeBracket,
+  randomJapaneseProfile,
   shareCardContent,
   wrapCardText,
   peakRankLabel,
@@ -2162,6 +2163,7 @@ function renderAI() {
   for (const id of ["quick-start", "demo-button", "resume-button"]) $(id).disabled = serverStale;
   if (typeof document !== "undefined")
     for (const chip of document.querySelectorAll(".preset-chip")) chip.disabled = serverStale;
+  if ($("random-start-button")) $("random-start-button").disabled = serverStale;
   if (serverStale) $("ai-submit").disabled = true;
   $("ai-status").classList.toggle("is-generating", generating);
   $("event-card").setAttribute("aria-busy", String(generating));
@@ -2478,6 +2480,14 @@ for (const button of document.querySelectorAll(".preset-chip")) {
     toast(`${preset.label}で開始しました。保存はオフです。`);
   });
 }
+$("random-start-button")?.addEventListener("click", () => {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const rolled = randomJapaneseProfile(seed);
+  game = createGame(rolled.profile, "steady", seed);
+  remember = false;
+  showGame(true, true);
+  toast(`🎲 ランダム人生：${rolled.label}で開始しました！`);
+});
 $("demo-button").addEventListener("click", () => {
   game = createGame(
     {

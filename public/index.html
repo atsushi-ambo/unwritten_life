@@ -45,52 +45,86 @@
               >
             </h1>
             <p class="lead">
-              この仕事を続けたら。学び直したら。小さな夢に賭けてみたら。<br />仕事も、暮らしも、人との時間も。まだ知らない自分に出会う。<br />あなたの今から始まる、キャリアと人生のシミュレーションゲーム。
+              今の仕事や暮らしからスタートし、<strong>5年ごとの選択と確率</strong>で「もう一つのキャリア」を体験する人生シミュレーションゲームです。
             </p>
-            <p class="model-note">
-              人生の終わりまで進む架空のゲームです。寿命・収入・資産の個人予測ではありません。場面と選択肢は、接続したAIがあなたの入力から5年ごとにつくります。
-            </p>
+            <ol class="hero-steps" aria-label="あそびかた3ステップ">
+              <li>
+                <span class="hero-step-num">STEP 1</span>
+                <b>現在地を入力</b>
+                <small>年齢・仕事・年収を約1分で設定</small>
+              </li>
+              <li>
+                <span class="hero-step-num">STEP 2</span>
+                <b>5年の方針を選ぶ</b>
+                <small>昇格・転職・起業・学びを4択で決定</small>
+              </li>
+              <li>
+                <span class="hero-step-num">STEP 3</span>
+                <b>確率と結果を楽しむ</b>
+                <small>統計ベースの波乱・称号・20通り比較</small>
+              </li>
+            </ol>
             <div class="hero-actions">
-              <button class="button primary" id="guide-open" type="button">質問に答えて始める →</button>
-              <button class="text-button" id="demo-button">
-                架空の人物で試す →
+              <button class="button primary hero-start-btn" id="guide-open" type="button">
+                <span class="hero-start-arrow" aria-hidden="true">▶</span>
+                <span>ゲームを始める<small>自分のキャリアを約1分で入力</small></span>
               </button>
+              <div class="hero-sub-actions">
+                <button class="button secondary small" id="random-start-button" type="button">
+                  🎲 ランダム人生で試す
+                </button>
+                <button class="text-button" id="demo-button" type="button">
+                  架空の人物で体験 →
+                </button>
+              </div>
             </div>
-            <div class="preset-strip" aria-label="架空キャリアの1クリック試遊">
-              <span class="preset-label">すぐ試せる架空キャリア：</span>
-              <button type="button" class="preset-chip" data-preset="newgrad">新卒IT・22歳</button>
-              <button type="button" class="preset-chip" data-preset="domestic">国内大手・30歳</button>
-              <button type="button" class="preset-chip" data-preset="foreign">外資系テック・32歳</button>
-              <button type="button" class="preset-chip" data-preset="family">家族と地方・35歳</button>
+            <p class="model-note">
+              ※ 人生の区切りまで進む架空のシミュレーションです（寿命・収入の個人予測ではありません）。5年ごとの場面は接続したAIがつくります。
+            </p>
+          </div>
+          <div class="hero-stage-col">
+            <div class="future-art" role="img" aria-label="家、仕事場、森へ道が分かれるドット絵の街。小さな旅人がキャリアの分かれ道に立っている。">
+              <div class="map-heading"><span>WORLD 01</span><span>はじまりの街</span></div>
+              <svg class="pixel-world" viewBox="0 0 240 176" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shape-rendering="crispEdges">
+                <defs>
+                  <pattern id="grass" width="16" height="16" patternUnits="userSpaceOnUse">
+                    <rect width="16" height="16" fill="#88b879"/>
+                    <path d="M2 4h2v2H2zM10 12h2v2h-2z" fill="#76a66b"/>
+                  </pattern>
+                  <g id="tree"><path d="M8 22h4v10H8z" fill="#725647"/><path d="M8 0h4v4h4v4h4v16H0V8h4V4h4z" fill="#285d48"/><path d="M8 4h4v4h4v8H4V8h4z" fill="#43835a"/><path d="M4 20h12v4H4z" fill="#1d463b"/></g>
+                  <g id="home"><path d="M4 20h32v28H4z" fill="#fff0c2"/><path d="M0 16h4v-4h4V8h4V4h16v4h4v4h4v4h4v8H0z" fill="#b75b46"/><path d="M4 20h32v4H4zM8 12h24v4H8z" fill="#e28c60"/><path d="M16 32h8v16h-8z" fill="#584b45"/><path d="M8 28h4v8H8zM28 28h4v8h-4z" fill="#568ea0"/></g>
+                  <g id="flower"><path d="M2 0h2v2h2v2H4v2H2V4H0V2h2z" fill="#ffe7a0"/><path d="M2 6h2v4H2z" fill="#386949"/></g>
+                </defs>
+                <rect width="240" height="176" fill="url(#grass)"/>
+                <path d="M0 116h32v8h16v20h16v32H0z" fill="#6da9bd"/><path d="M0 120h28v8h16v20h16v28" fill="none" stroke="#a3d4d1" stroke-width="4"/>
+                <path d="M112 176V96H64V64M120 104h60V64M120 96V28" fill="none" stroke="#658e61" stroke-width="24"/>
+                <path d="M112 176V96H64V64M120 104h60V64M120 96V28" fill="none" stroke="#e5cc8b" stroke-width="16"/>
+                <path d="M108 156h8M108 136h8M132 100h8M152 100h8M88 92h8M60 72h8M116 48h8" stroke="#c1a66e" stroke-width="2"/>
+                <use href="#home" x="44" y="20"/><use href="#home" x="160" y="20"/>
+                <path d="M100 8h40v24h-40z" fill="#bcd0a0"/><path d="M96 8h48v8H96zM104 0h32v8h-32z" fill="#4c7770"/><path d="M112 20h16v12h-16z" fill="#35564b"/>
+                <use href="#tree" x="8" y="4"/><use href="#tree" x="12" y="40"/><use href="#tree" x="4" y="76"/>
+                <use href="#tree" x="212" y="8"/><use href="#tree" x="208" y="48"/><use href="#tree" x="216" y="84"/>
+                <use href="#tree" x="184" y="132"/><use href="#tree" x="212" y="140"/><use href="#tree" x="152" y="136"/>
+                <path d="M28 96h16v4H28zM32 100h4v12h-4z" fill="#735d46"/>
+                <use href="#flower" x="84" y="40"/><use href="#flower" x="148" y="60"/><use href="#flower" x="72" y="128"/><use href="#flower" x="140" y="124"/><use href="#flower" x="192" y="108"/>
+                <g class="pixel-traveler"><path d="M104 124h16v4h-16z" fill="#658e61"/><path d="M108 102h8v4h4v8h-16v-8h4z" fill="#263d50"/><path d="M108 108h8v8h-8z" fill="#f4d4a0"/><path d="M104 116h16v8h-16z" fill="#cb6849"/><path d="M108 124h4v4h-4zM116 124h4v4h-4z" fill="#263d50"/><path d="M104 116h4v8h-4z" fill="#f7bc65"/></g>
+              </svg>
+              <div class="map-dialog"><span aria-hidden="true">▶</span><p>ここから、あなたのキャリア。<small>仕事も、学びも、暮らしも。次の一歩を選ぼう。</small></p></div>
+              <div class="hero-feature-tags" aria-hidden="true">
+                <span>📊 厚労省・国税庁データ</span>
+                <span>🎲 20通りWhat-If比較</span>
+                <span>🏆 14種の称号・実績</span>
+              </div>
             </div>
           </div>
-          <div class="future-art" role="img" aria-label="家、仕事場、森へ道が分かれるドット絵の街。小さな旅人がキャリアの分かれ道に立っている。">
-            <div class="map-heading"><span>WORLD 01</span><span>はじまりの街</span></div>
-            <svg class="pixel-world" viewBox="0 0 240 176" aria-hidden="true" shape-rendering="crispEdges">
-              <defs>
-                <pattern id="grass" width="16" height="16" patternUnits="userSpaceOnUse">
-                  <rect width="16" height="16" fill="#88b879"/>
-                  <path d="M2 4h2v2H2zM10 12h2v2h-2z" fill="#76a66b"/>
-                </pattern>
-                <g id="tree"><path d="M8 22h4v10H8z" fill="#725647"/><path d="M8 0h4v4h4v4h4v16H0V8h4V4h4z" fill="#285d48"/><path d="M8 4h4v4h4v8H4V8h4z" fill="#43835a"/><path d="M4 20h12v4H4z" fill="#1d463b"/></g>
-                <g id="home"><path d="M4 20h32v28H4z" fill="#fff0c2"/><path d="M0 16h4v-4h4V8h4V4h16v4h4v4h4v4h4v8H0z" fill="#b75b46"/><path d="M4 20h32v4H4zM8 12h24v4H8z" fill="#e28c60"/><path d="M16 32h8v16h-8z" fill="#584b45"/><path d="M8 28h4v8H8zM28 28h4v8h-4z" fill="#568ea0"/></g>
-                <g id="flower"><path d="M2 0h2v2h2v2H4v2H2V4H0V2h2z" fill="#ffe7a0"/><path d="M2 6h2v4H2z" fill="#386949"/></g>
-              </defs>
-              <rect width="240" height="176" fill="url(#grass)"/>
-              <path d="M0 116h32v8h16v20h16v32H0z" fill="#6da9bd"/><path d="M0 120h28v8h16v20h16v28" fill="none" stroke="#a3d4d1" stroke-width="4"/>
-              <path d="M112 176V96H64V64M120 104h60V64M120 96V28" fill="none" stroke="#658e61" stroke-width="24"/>
-              <path d="M112 176V96H64V64M120 104h60V64M120 96V28" fill="none" stroke="#e5cc8b" stroke-width="16"/>
-              <path d="M108 156h8M108 136h8M132 100h8M152 100h8M88 92h8M60 72h8M116 48h8" stroke="#c1a66e" stroke-width="2"/>
-              <use href="#home" x="44" y="20"/><use href="#home" x="160" y="20"/>
-              <path d="M100 8h40v24h-40z" fill="#bcd0a0"/><path d="M96 8h48v8H96zM104 0h32v8h-32z" fill="#4c7770"/><path d="M112 20h16v12h-16z" fill="#35564b"/>
-              <use href="#tree" x="8" y="4"/><use href="#tree" x="12" y="40"/><use href="#tree" x="4" y="76"/>
-              <use href="#tree" x="212" y="8"/><use href="#tree" x="208" y="48"/><use href="#tree" x="216" y="84"/>
-              <use href="#tree" x="184" y="132"/><use href="#tree" x="212" y="140"/><use href="#tree" x="152" y="136"/>
-              <path d="M28 96h16v4H28zM32 100h4v12h-4z" fill="#735d46"/>
-              <use href="#flower" x="84" y="40"/><use href="#flower" x="148" y="60"/><use href="#flower" x="72" y="128"/><use href="#flower" x="140" y="124"/><use href="#flower" x="192" y="108"/>
-              <g class="pixel-traveler"><path d="M104 124h16v4h-16z" fill="#658e61"/><path d="M108 102h8v4h4v8h-16v-8h4z" fill="#263d50"/><path d="M108 108h8v8h-8z" fill="#f4d4a0"/><path d="M104 116h16v8h-16z" fill="#cb6849"/><path d="M108 124h4v4h-4zM116 124h4v4h-4z" fill="#263d50"/><path d="M104 116h4v8h-4z" fill="#f7bc65"/></g>
-            </svg>
-            <div class="map-dialog"><span aria-hidden="true">▶</span><p>ここから、あなたのキャリア。<small>仕事も、学びも、暮らしも。次の一歩を選ぼう。</small></p></div>
+          <div class="preset-strip" aria-label="架空キャリアの1クリック試遊">
+            <p class="preset-label">入力なしですぐ遊ぶ · 4人の架空キャリア</p>
+            <div class="preset-grid">
+              <button type="button" class="preset-chip" data-preset="newgrad"><b>🌱 新卒IT・22歳</b><small>年収380万 · 成長重視</small></button>
+              <button type="button" class="preset-chip" data-preset="domestic"><b>🏢 国内大手・30歳</b><small>年収620万 · 安定×昇格</small></button>
+              <button type="button" class="preset-chip" data-preset="foreign"><b>🌏 外資系テック・32歳</b><small>年収920万 · 高年収×波乱</small></button>
+              <button type="button" class="preset-chip" data-preset="family"><b>🏡 家族と地方・35歳</b><small>年収520万 · 持ち家×家族</small></button>
+            </div>
           </div>
         </section>
         <section
