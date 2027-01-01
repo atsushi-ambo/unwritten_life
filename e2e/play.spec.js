@@ -1138,3 +1138,30 @@ test("What-If 20-run simulator and live RPG career title & trophy shelf work cle
   await expect(page.locator("#live-achievements .achievements-card")).toBeVisible();
   await expect(page.locator("#live-achievements .achievement-tile")).toHaveCount(14);
 });
+
+test("redesigned landing hero fits 13-inch viewport cleanly and random life button starts a game", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 740 });
+  await page.goto("/");
+  await expect(page.locator(".hero-steps li")).toHaveCount(3);
+  await expect(page.locator("#guide-open")).toBeVisible();
+  await expect(page.locator("#random-start-button")).toBeVisible();
+  await expect(page.locator(".preset-chip")).toHaveCount(4);
+  if (!isMobile) {
+    const metrics = await page.evaluate(() => {
+      const copy = document.querySelector(".hero-copy").getBoundingClientRect();
+      const stage = document.querySelector(".hero-stage-col").getBoundingClientRect();
+      const presets = document.querySelector(".preset-strip").getBoundingClientRect();
+      return {
+        overflowX: document.documentElement.scrollWidth > window.innerWidth,
+        topAligned: Math.abs(copy.top - stage.top) < 2,
+        presetsBottom: presets.bottom,
+      };
+    });
+    expect(metrics.overflowX).toBe(false);
+    expect(metrics.topAligned).toBe(true);
+    expect(metrics.presetsBottom).toBeLessThanOrEqual(740);
+  }
+  await page.locator("#random-start-button").click();
+  await expect(page.locator("#game")).toBeVisible();
+  await expect(page.locator("#hud-year")).toHaveText("2026年");
+});

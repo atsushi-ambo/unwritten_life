@@ -5,6 +5,7 @@ import {
   careerAchievements,
   careerTitle,
   japanIncomeBracket,
+  randomJapaneseProfile,
 } from "../public/careers.js";
 import {
   PROFILE_DEFAULTS,
@@ -139,4 +140,17 @@ test("simulateWhatIfRoutes runs deterministic 20-seed Monte Carlo comparison acr
     JSON.stringify(result.routes.map((r) => [r.medianIncome, r.medianNetWorth])),
     JSON.stringify(shifted.routes.map((r) => [r.medianIncome, r.medianNetWorth])),
   );
+});
+
+test("randomJapaneseProfile creates valid varied synthetic Japanese careers accepted by createGame", () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 25; seed++) {
+    const generated = randomJapaneseProfile(seed);
+    assert.ok(generated.label.length > 0);
+    const game = createGame(generated.profile, "steady", seed);
+    assert.ok(game.age >= 22 && game.age <= 48);
+    assert.ok(game.income >= 240 && game.income <= 1500);
+    seen.add(`${generated.profile.job}:${generated.profile.companyType}:${generated.profile.region}`);
+  }
+  assert.ok(seen.size >= 8, `expected diverse careers, got ${seen.size}`);
 });

@@ -1015,3 +1015,94 @@ export function careerTitle(game) {
   }
   return { badge: "B", title: "キャリアを磨く堅実な働き手", subtitle: "日々の仕事から次の一手を探る" };
 }
+
+// Deterministic synthetic Japanese starter character for the "Random Life" button.
+// Draws age, region, job, company type, income, and family with grounded Japanese
+// rough population/wage shapes (never real personal data).
+export function randomJapaneseProfile(seed = 1) {
+  let s = (Number(seed) || 1) >>> 0;
+  const next = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+  const pick = (items) => {
+    let r = next();
+    for (const [weight, value] of items) {
+      r -= weight;
+      if (r <= 0) return value;
+    }
+    return items.at(-1)[1];
+  };
+  const age = 22 + Math.floor(next() * 24); // 22〜45歳
+  const region = pick([
+    [0.52, "metro"],
+    [0.33, "city"],
+    [0.15, "rural"],
+  ]);
+  const [job, jobLabel, workModel, basePay] = pick([
+    [0.24, ["tech", "IT・エンジニア", "product", 540]],
+    [0.16, ["office", "企画・事務", "inhouse", 440]],
+    [0.15, ["marketing", "営業・マーケ", "services", 490]],
+    [0.12, ["people", "人事・教育・対人", "inhouse", 460]],
+    [0.11, ["creative", "デザイン・創作", "services", 430]],
+    [0.11, ["care", "医療・福祉", "inhouse", 410]],
+    [0.11, ["physical", "ものづくり・現場", "inhouse", 430]],
+  ]);
+  const [companyType, companyLabel, payMult, companyName] = pick([
+    [0.44, ["small", "中小・成長企業", 0.92, "合成ワークス社（架空）"]],
+    [0.30, ["large", "国内大手企業", 1.16, "国内大手グループ社（架空）"]],
+    [0.12, ["foreign", "外資系企業", 1.38, "グローバルテック社（架空）"]],
+    [0.14, ["public", "自治体・公的機関", 0.98, "地域の公的機関（架空）"]],
+  ]);
+  const ageFactor = 0.72 + Math.min(20, age - 22) * 0.028;
+  const regionFactor = { metro: 1.12, city: 0.98, rural: 0.88 }[region];
+  const jitter = 0.88 + next() * 0.24;
+  const income = Math.max(260, Math.min(1400, Math.round((basePay * payMult * ageFactor * regionFactor * jitter) / 10) * 10));
+  const yearsWorked = Math.max(0, age - 22);
+  const savings = Math.max(40, Math.round((60 + yearsWorked * (income * 0.14) * (0.5 + next())) / 10) * 10);
+  const stocks = Math.round((savings * (next() * 0.45)) / 10) * 10;
+  const hasPartner = age >= 27 && next() < (age >= 33 ? 0.58 : 0.35);
+  const children = hasPartner && age >= 29 && next() < 0.6 ? (next() < 0.5 ? 1 : 2) : 0;
+  const rent = { metro: 9, city: 7, rural: 5 }[region] + (hasPartner ? 3 : 0);
+  const monthlyCost = (hasPartner ? 17 : 12) + children * 4;
+  const rank = age >= 38 && next() < 0.45 ? "manager" : age >= 30 && next() < 0.55 ? "lead" : "staff";
+  const priority = pick([
+    [0.28, "balance"],
+    [0.26, "work"],
+    [0.20, "time"],
+    [0.16, "people"],
+    [0.10, "freedom"],
+  ]);
+  const regionLabel = { metro: "大都市圏", city: "地方都市", rural: "地方の町" }[region];
+
+  return {
+    label: `${age}歳・${regionLabel}・${companyLabel}の${jobLabel}（年収${income}万円）`,
+    profile: {
+      age,
+      region,
+      job,
+      income,
+      partnerIncome: hasPartner ? Math.round((220 + next() * 260) / 10) * 10 : 0,
+      savings,
+      stocks,
+      monthlyCost,
+      housing: "rent",
+      rent,
+      ai: pick([[0.35, "daily"], [0.45, "sometimes"], [0.20, "beginner"]]),
+      priority,
+      gender: "undisclosed",
+      household: children > 0 ? "care" : hasPartner ? "shared" : "solo",
+      companyType,
+      workModel,
+      rank,
+      company: companyName,
+      retirementAge: 65,
+      pension: 180,
+      tone: "realistic",
+      partner: hasPartner ? "partner" : "solo",
+      children,
+      childStage: children > 0 ? (age >= 38 ? "school" : "young") : "young",
+      childrenWish: children >= 2 ? "none" : "undecided",
+    },
+  };
+}
