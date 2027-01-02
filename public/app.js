@@ -1608,6 +1608,7 @@ function renderGame() {
         game.payTypeFrom,
         game.switchPayFrom,
         game.switchPayAgeFrom,
+        game.wageRealismFrom,
       );
       showGame(true);
     });
@@ -2772,6 +2773,7 @@ $("undo-button").addEventListener("click", () => {
     game.payTypeFrom,
     game.switchPayFrom,
     game.switchPayAgeFrom,
+    game.wageRealismFrom,
   );
   const reached = new Set(careerMilestones(game).map((m) => m.id));
   game.reflections = Object.fromEntries(Object.entries(reflections).filter(([id]) => reached.has(id)));
@@ -3192,6 +3194,8 @@ function renderCareerOffers() {
       bar.append(seg);
     }
     statBox.append(bar, node("p", `増加 ${upPct}% · 変わらない ${flatPct}% · 減少 ${downPct}%（個人の結果を予測するものではありません）`, "field-note"));
+    if (game.decisions.length >= (game.wageRealismFrom ?? 0))
+      statBox.append(node("p", "未経験職種への転身や外資系・成果連動の企業では、スキルや適性次第で減収になることもあります（厚生労働省 令和6年雇用動向調査・国内転職市場傾向を参考）。", "field-note"));
     container.append(statBox);
   }
   const offers = generated.options.map((o) => ({
@@ -3692,7 +3696,7 @@ const presets = {
   lmstudio: ["http://127.0.0.1:1234/v1", "local-model", 0, 0],
   "codex-cli": ["https://chatgpt.com", "gpt-6.1-sol", 0, 0],
   "claude-cli": ["https://claude.ai", "sonnet", 0, 0],
-  "agy-cli": ["https://antigravity.google", "gemini-4-carbon-low", 0, 0],
+  "agy-cli": ["https://antigravity.google", "gemini-4-hydrogen-low", 0, 0],
   openai: ["https://api.openai.com/v1", "gpt-6-luna", 0.1, 0.5],
   gemini: ["https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", 0.15, 0.6],
   openrouter: ["https://openrouter.ai/api/v1", "openrouter/free", 0, 0],

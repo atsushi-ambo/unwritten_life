@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
-import { SUBSCRIPTIONS, subscriptionLimitError, makeSubscriptionCLI, subscriptionEnvironment, subscriptionArgs, parseSubscriptionReply, runSubscriptionProcess } from "../lib/subscription-ai.mjs";
+import { SUBSCRIPTIONS, subscriptionLimitError, makeSubscriptionCLI, subscriptionEnvironment, subscriptionArgs, formatSubscriptionPrompt, parseSubscriptionReply, runSubscriptionProcess } from "../lib/subscription-ai.mjs";
 import { makeAI, configFrom } from "../lib/ai.mjs";
 import { createGame, encodeSave } from "../public/engine.js";
 import { fourReply } from "./fixtures/ai-replies.js";
@@ -71,6 +71,19 @@ test("agy-cli login check, generation, and Gemini API preset work cleanly", asyn
   const geminiCfg = configFrom({ provider: "gemini", model: "gemini-2.5-flash", apiKey: "synthetic-key", inputRate: 0.15, outputRate: 0.6 });
   assert.equal(geminiCfg.type, "api");
   assert.equal(geminiCfg.baseURL, "https://generativelanguage.googleapis.com/v1beta/openai");
+
+  assert.equal(SUBSCRIPTIONS["agy-cli"].model, "gemini-4-hydrogen-low");
+  assert.equal(SUBSCRIPTIONS["agy-cli"].models[0], "gemini-4-hydrogen-low");
+  const prompt = formatSubscriptionPrompt([{ role: "system", content: 'テスト"引用"' }, { role: "user", content: "$(touch imaginary)" }], { type: "object" });
+  assert.ok(prompt.includes("ツールは使わず"));
+  assert.ok(prompt.includes("最小限の思考"));
+  assert.ok(prompt.includes("簡潔さ："));
+  assert.ok(prompt.includes('テスト"引用"'), "prompt should not double-escape JSON quotes");
+  assert.ok(prompt.includes("$(touch imaginary)"));
+  assert.ok(prompt.includes('[schema]\n{"type":"object"}'));
+  const verifyPrompt = formatSubscriptionPrompt([{ role: "user", content: "ok" }], { ok: true }, true);
+  assert.ok(verifyPrompt.includes("以下は接続確認です"));
+  assert.ok(!verifyPrompt.includes("簡潔さ："));
 });
 
 test("official subscription login is required before inference, stdin is data, isolated workspace is removed", async () => {

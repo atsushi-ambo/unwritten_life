@@ -141,6 +141,7 @@ export const lifeRealism = (g) => g.decisions.length >= (g.lifeRealismFrom ?? 0)
 export const careerOffers = (g) => g.decisions.length >= (g.offersFrom ?? 0);
 export const switchPay = (g) => g.decisions.length >= (g.switchPayFrom ?? 0);
 export const switchPayAge = (g) => g.decisions.length >= (g.switchPayAgeFrom ?? 0);
+export const wageRealism = (g) => g.decisions.length >= (g.wageRealismFrom ?? 0);
 // MHLW 雇用動向調査 2024 (令和6年, 概況 p.13): of people who changed jobs, 29.4%
 // earned 10%+ more, 11.1% up to 10% more, 28.4% the same, 7.7% up to 10% less
 // and 21.7% 10%+ less; the unreported 1.7% joins the top band. A draw maps to those bands; measured by
@@ -223,7 +224,9 @@ function employmentSalary(g) {
     decisionId(g.decisions.at(-1)) === "careLeave" ? 1 / 0.85 : 1;
   return familyMoney(g) && g.history.at(-1)?.careSalary !== undefined
     ? g.history.at(-1).careSalary * incidentRestore
-    : g.salary * incidentRestore * careRestore;
+    : wageRealism(g) && g.history.at(-1)?.baseSalary !== undefined
+      ? g.history.at(-1).baseSalary * incidentRestore
+      : g.salary * incidentRestore * careRestore;
 }
 // Offers last only until the next annual decision. Nothing is reserved or paid
 // on receipt/decline; the existing switch decision names the candidate company.
@@ -1088,6 +1091,7 @@ export function createGame(
   payTypeFrom = 0,
   switchPayFrom = 0,
   switchPayAgeFrom = 0,
+  wageRealismFrom = 0,
 ) {
   const p = validateProfile(profile);
   if (
@@ -1162,7 +1166,8 @@ export function createGame(
     !Number.isInteger(lifeEventsFrom) || lifeEventsFrom < 0 || lifeEventsFrom > MAX_AGE ||
     !Number.isInteger(payTypeFrom) || payTypeFrom < 0 || payTypeFrom > MAX_AGE ||
     !Number.isInteger(switchPayFrom) || switchPayFrom < 0 || switchPayFrom > MAX_AGE ||
-    !Number.isInteger(switchPayAgeFrom) || switchPayAgeFrom < 0 || switchPayAgeFrom > MAX_AGE
+    !Number.isInteger(switchPayAgeFrom) || switchPayAgeFrom < 0 || switchPayAgeFrom > MAX_AGE ||
+    !Number.isInteger(wageRealismFrom) || wageRealismFrom < 0 || wageRealismFrom > MAX_AGE
   )
     fail();
   const cash = Math.max(p.savings, 0) - p.stocks,
@@ -1199,6 +1204,7 @@ export function createGame(
     payTypeFrom,
     switchPayFrom,
     switchPayAgeFrom,
+    wageRealismFrom,
     studyHours: 0,
     family: {
       partner: p.partner === "partner",
@@ -2263,7 +2269,7 @@ function yearlyOutcome(g, choice, employer, decision = null) {
       body: text[1],
       salaryFactor: success
         ? choice === "promote"
-          ? [1.1, 1.2, 1.25][RANKS[target].level - 1] ?? 1.1
+          ? (wageRealism(g) ? [1.08, 1.15, 1.18] : [1.1, 1.2, 1.25])[RANKS[target].level - 1] ?? (wageRealism(g) ? 1.08 : 1.1)
           : choice === "internalVenture"
             ? 1.04
             : 1
@@ -2321,13 +2327,23 @@ function yearlyOutcome(g, choice, employer, decision = null) {
       body: success
         ? "取り組みが次の仕事につながった。得た成果を試す、相談するなど、次の選び方も広がる。"
         : "時間や費用をかけても、すぐに成果が出るとは限らない。経験を残して、次の方法を選び直せる。",
-      salaryFactor: success
-        ? ["negotiate", "pilot"].includes(choice)
-          ? 1.1
-          : 1.025
-        : choice === "pilot"
-          ? 0.97
-          : 1,
+      salaryFactor: wageRealism(g)
+        ? success
+          ? ["negotiate", "pilot"].includes(choice)
+            ? 1.05
+            : choice === "switch"
+              ? 1
+              : 1.025
+          : choice === "pilot"
+            ? 0.97
+            : 1
+        : success
+          ? ["negotiate", "pilot"].includes(choice)
+            ? 1.1
+            : 1.025
+          : choice === "pilot"
+            ? 0.97
+            : 1,
       extraCost: 0,
     };
   }
@@ -3862,7 +3878,8 @@ export function advance(g, rawDecision) {
   if (outcome?.unit) position = { ...position, unit: outcome.unit };
   const previousLeaveSalary = g.history.at(-1)?.leaveSalary;
   const previousCareSalary = familyMoney(g) ? g.history.at(-1)?.careSalary : undefined;
-  const salaryBase = previousLeaveSalary ?? previousCareSalary ?? g.salary;
+  const previousBaseSalary = wageRealism(g) ? g.history.at(-1)?.baseSalary : undefined;
+  const salaryBase = previousLeaveSalary ?? previousCareSalary ?? previousBaseSalary ?? g.salary;
   const previousIncident = g.history.at(-1)?.incident;
   const incidentRestore =
     onMentalLeave(g) && !incident?.effects.mentalLeave
@@ -3906,9 +3923,10 @@ export function advance(g, rawDecision) {
   const volatility = (randomAt(g.seed, i) - 0.5) * 0.07;
   // Ordinary employees capture only a small part of productivity as yearly
   // pay. Keep explicit moves, promotions, negotiation and ventures unchanged.
+  const realisticWages = wageRealism(g);
   const aiBenefit = tech * adoption * job.complement * (g.skill / 100) *
     (measuredPace(g) && employer.kind !== "venture" &&
-      !["switch", "promote", "negotiate"].includes(choice) ? 0.001 : 0.1);
+      !(realisticWages ? ["promote", "negotiate"] : ["switch", "promote", "negotiate"]).includes(choice) ? 0.001 : 0.1);
   // From growthFrom the adjustment follows this year's rise in adoption, so it
   // is a level shift while technology spreads, not a cut repeated every year
   // after it has arrived (about -10% in total for an exposed average worker).
@@ -3924,6 +3942,7 @@ export function advance(g, rawDecision) {
   // From cycleFrom downturns no longer leave permanent cuts, so it is 0.5%.
   const focusGrowth = payCycles(g) ? 0.005 : payCurve(g) ? 0.008 : symmetricDrift(g) && g.age < 50 && choice === "focus" &&
     inCompany({ ...g, employer }) ? 0.022 : 0.023;
+  const isSwitchTurn = choice === "switch";
   let growth = clamp(
     0.006 +
       (symmetricDrift(g) ? 0 : volatility) +
@@ -3943,6 +3962,7 @@ export function advance(g, rawDecision) {
   const realism = payRealism(g);
   if (
     realism &&
+    !(realisticWages && isSwitchTurn) &&
     g.age < 50 &&
     employer.kind !== "venture" &&
     employer.kind !== "seeking" &&
@@ -3958,7 +3978,9 @@ export function advance(g, rawDecision) {
   if (choice === "switch" && typeof decision === "object") {
     growth +=
       employer.role === g.employer.role
-        ? (g.skill / 100) * (realism ? 0.01 : 0.025)
+        ? realisticWages
+          ? (g.skill / 100 - 0.5) * 0.03
+          : (g.skill / 100) * (realism ? 0.01 : 0.025)
         : -0.08;
   }
   const venture = employer.kind === "venture" ? VENTURES[employer.id] : null;
@@ -3989,12 +4011,43 @@ export function advance(g, rawDecision) {
     employer.companyType !== "foreign"
       ? 0.75
       : 1;
+  const postOff =
+    realisticWages &&
+    g.age + 1 === 55 &&
+    !retired &&
+    !venture &&
+    choice !== "startup" &&
+    ["large", "public"].includes(employer.companyType) &&
+    ["manager", "director"].includes(g.position?.rank) &&
+    randomAt(g.seed, i, 291) < 0.45;
+  const postOffFactor = postOff ? 0.84 : 1;
+  const sameRoleSwitch = choice === "switch" && typeof decision === "object" && employer.role === g.employer.role;
   const foreignMoveBand = choice === "switch" && typeof decision === "object"
-    ? employer.companyType === "foreign" && g.employer.companyType !== "foreign" ? 1.18
-      : employer.companyType !== "foreign" && g.employer.companyType === "foreign" ? 0.88 : 1
+    ? realisticWages
+      ? employer.companyType === "foreign" && g.employer.companyType !== "foreign"
+        ? sameRoleSwitch && g.skill >= 65 ? 1.09
+          : sameRoleSwitch && g.skill >= 45 ? 1.04
+          : 0.96
+        : employer.companyType !== "foreign" && g.employer.companyType === "foreign"
+          ? 0.9
+          : employer.companyType === "large" && g.employer.companyType === "small" && sameRoleSwitch && g.skill >= 55
+            ? 1.02
+            : employer.companyType === "small" && g.employer.companyType === "large"
+              ? 0.97
+              : 1
+      : employer.companyType === "foreign" && g.employer.companyType !== "foreign" ? 1.18
+        : employer.companyType !== "foreign" && g.employer.companyType === "foreign" ? 0.88 : 1
     : 1;
+  const rankStepUp =
+    realisticWages &&
+    choice === "switch" &&
+    typeof decision === "object" &&
+    decision.rank &&
+    (RANKS[decision.rank]?.level ?? 0) > (RANKS[g.position?.rank]?.level ?? 0)
+      ? 1.1
+      : 1;
   const transitionIncome =
-    (choice === "startup" ? 0.3 + randomAt(g.seed, i, 22) * 0.55 : 1) * rehire * foreignMoveBand *
+    (choice === "startup" ? 0.3 + randomAt(g.seed, i, 22) * 0.55 : 1) * rehire * postOffFactor * foreignMoveBand * rankStepUp *
     (choice === "switch" && switchPay(g)
       ? 1 + switchPayChange(randomAt(g.seed, i, 7), switchPayAge(g) ? g.age : undefined)
       : 1);
@@ -4066,7 +4119,24 @@ export function advance(g, rawDecision) {
   // Apply reduced hours only to this year's paid salary, after calculating
   // ordinary full-time growth/cuts. Retain that basis for consecutive years.
   const reducedHours = familyMoney(g) && world && choice === "careLeave" && !mentalLeave;
-  const salary = mentalLeave ? 0 : calculatedSalary * (reducedHours ? 0.85 : 1);
+  const bonusCut =
+    realisticWages &&
+    !retired &&
+    !mentalLeave &&
+    !reducedHours &&
+    !venture &&
+    choice !== "switch" &&
+    outcome?.kind === "setback" &&
+    (world?.company.id === "pressure" ||
+      world?.economy.id === "downturn" ||
+      employer.companyType === "foreign" ||
+      ["manager", "director"].includes(g.position?.rank));
+  const bonusCutFactor = bonusCut
+    ? employer.companyType === "foreign" || ["manager", "director"].includes(g.position?.rank)
+      ? 0.93
+      : 0.95
+    : 1;
+  const salary = mentalLeave ? 0 : calculatedSalary * (reducedHours ? 0.85 : bonusCutFactor);
   const partnerIncome = partnerIncomeAt(g, incident);
   const partnerTakeHome = partnerIncome * 0.76;
   const pension = g.age >= 65 ? p.pension : 0;
@@ -4291,6 +4361,7 @@ export function advance(g, rawDecision) {
     income,
     salary,
     ...(reducedHours && salary > 0 ? { careSalary: calculatedSalary } : {}),
+    ...(bonusCut && salary > 0 ? { baseSalary: calculatedSalary, bonusCut: true } : {}),
     ...(familyMoney(g) ? { partnerIncome } : {}),
     ...(mentalLeave ? { leaveSalary } : {}),
     savings,
@@ -4315,6 +4386,7 @@ export function advance(g, rawDecision) {
         ? `${outcome.title} ${effects[choice] ?? c.label}`
         : effects[choice],
     ...(incident ? { incident } : {}),
+    ...(postOff ? { postOff: true } : {}),
     ...(careerEnd ? { careerEnd } : {}),
     ...(i >= g.careerPathFrom ? { position } : {}),
     aiBenefit,
@@ -4439,6 +4511,7 @@ export function replay(
   payTypeFrom = 0,
   switchPayFrom = 0,
   switchPayAgeFrom = 0,
+  wageRealismFrom = 0,
 ) {
   if (
     !Array.isArray(decisions) ||
@@ -4479,6 +4552,7 @@ export function replay(
     payTypeFrom,
     switchPayFrom,
     switchPayAgeFrom,
+    wageRealismFrom,
   );
   for (let i = 0; i < decisions.length; i++) {
     if (g.ended) {
@@ -4544,6 +4618,7 @@ export function compareWorlds(g) {
       g.payTypeFrom,
       g.switchPayFrom,
       g.switchPayAgeFrom,
+      g.wageRealismFrom,
     ),
   );
 }
@@ -4604,7 +4679,8 @@ export function encodeSave(g) {
     !Number.isInteger(g.lifeEventsFrom) || g.lifeEventsFrom < 0 || g.lifeEventsFrom > MAX_AGE ||
     !Number.isInteger(g.payTypeFrom) || g.payTypeFrom < 0 || g.payTypeFrom > MAX_AGE ||
     !Number.isInteger(g.switchPayFrom) || g.switchPayFrom < 0 || g.switchPayFrom > MAX_AGE ||
-    !Number.isInteger(g.switchPayAgeFrom) || g.switchPayAgeFrom < 0 || g.switchPayAgeFrom > MAX_AGE
+    !Number.isInteger(g.switchPayAgeFrom) || g.switchPayAgeFrom < 0 || g.switchPayAgeFrom > MAX_AGE ||
+    !Number.isInteger(g.wageRealismFrom) || g.wageRealismFrom < 0 || g.wageRealismFrom > MAX_AGE
   )
     fail();
   const value = JSON.stringify({
@@ -4634,6 +4710,7 @@ export function encodeSave(g) {
     payTypeFrom: g.payTypeFrom,
     switchPayFrom: g.switchPayFrom,
     switchPayAgeFrom: g.switchPayAgeFrom,
+    wageRealismFrom: g.wageRealismFrom,
     profile: g.profile,
     scenario: g.scenario,
     era: g.era ?? "standard",
@@ -4728,6 +4805,8 @@ export function decodeSave(value) {
       : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
     Object.hasOwn(d, "switchPayAgeFrom") ? d.switchPayAgeFrom
       : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
+    Object.hasOwn(d, "wageRealismFrom") ? d.wageRealismFrom
+      : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
   );
   if (Object.hasOwn(d, "directionBlocks"))
     game.directionBlocks = validateDirectionBlocks(d.directionBlocks, game.decisions.length);
@@ -4779,7 +4858,7 @@ function branchState(g, step, includeScene = false) {
     g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom, g.careerEndFrom,
     g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom, g.reemploymentPayFrom,
     g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom,
-    g.directionBlocks?.filter(([, end]) => end <= step), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom);
+    g.directionBlocks?.filter(([, end]) => end <= step), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom);
 }
 
 export function rewindTo(g, step) {
