@@ -873,10 +873,15 @@ test("without a connected AI the game asks for one before it starts", async ({ p
     await route.fulfill({ response, json: { ...data, ai: { ...data.ai, ready: false } } });
   });
   await page.goto("/");
+  await expect(page.locator("#ai-setup-banner")).toBeVisible();
+  const bannerBox = await page.locator("#ai-setup-banner").boundingBox();
+  expect(bannerBox.y).toBeLessThan(200);
+  await expect(page.locator("#ai-setup-badge")).toContainText("先にAIを接続");
   await expect(page.locator("#ai-setup-status")).toContainText("AIを接続してください");
   await page.locator("#demo-button").click();
   await expect(page.locator("#ai-dialog")).toBeVisible();
   await expect(page.locator("#ai-required-note")).toBeVisible();
+  await expect(page.locator("#ai-setup-guide")).toContainText("つなぎ方を選んでください");
   await expect(page.locator("#ai-provider option[value=disabled]")).toHaveCount(0);
   await expect(page.locator("#game")).toBeHidden();
   await expect(page.locator("#ai-type-local")).not.toBeChecked();
@@ -884,6 +889,7 @@ test("without a connected AI the game asks for one before it starts", async ({ p
   await page.unroute("**/api/status");
   await page.locator("#ai-type-local").check();
   await page.locator("#ai-provider").selectOption("ollama");
+  await expect(page.locator("#ai-setup-guide")).toContainText("Ollamaを起動");
   await expect(page.locator("#ai-local-model option")).toHaveCount(1);
   await page.locator("#ai-form button[type=submit]").click();
   await expect(page.locator("#ai-dialog")).toBeHidden();

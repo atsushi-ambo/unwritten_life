@@ -34,6 +34,15 @@
     <p id="server-update-notice" class="notice-box" role="alert" hidden></p>
     <main id="main" class="wrap">
       <div id="setup">
+        <div id="ai-setup-banner" class="resume-banner ai-setup-banner">
+          <div class="ai-setup-info">
+            <span id="ai-setup-badge" class="ai-setup-badge">STEP 0 · AI接続</span>
+            <span id="ai-setup-status">AIの接続を確認しています…</span>
+          </div>
+          <button id="ai-setup-button" type="button" class="button small">
+            AIを接続する →
+          </button>
+        </div>
         <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
             <p class="eyebrow">
@@ -141,12 +150,6 @@
               </p>
             </div>
             <span class="step-label">CHAPTER 00 / 現在地</span>
-          </div>
-          <div id="ai-setup-banner" class="resume-banner ai-setup-banner">
-            <span id="ai-setup-status">AIの接続を確認しています…</span
-            ><button id="ai-setup-button" type="button" class="button small">
-              AIを接続する ↗
-            </button>
           </div>
           <div id="resume-banner" class="resume-banner" hidden>
             <span>この端末に、物語の続きが残っています。</span
@@ -1034,23 +1037,38 @@
         <p class="eyebrow">BRING YOUR OWN AI</p>
         <button class="close-button" data-close aria-label="閉じる">×</button>
       </div>
-      <h2 id="ai-dialog-title">好きなAIを、つなぐ。</h2>
+      <h2 id="ai-dialog-title">AIを接続する（約1分）</h2>
       <p id="ai-required-note" class="notice-box" hidden>
-        このゲームは、あなたの入力から5年ごとの場面と方針をAIで作ります。はじめる前に、使うAIを1つ接続してください。
+        このゲームは5年ごとの場面と選択肢をAIで作ります。まず下で使うAIを1つ選んで接続してください。
       </p>
       <p id="ai-description">
-        動作した接続先とモデルはこのブラウザに記憶します。APIキーはサーバーのメモリにこの起動中だけ保持します。APIは従量課金です。CLI連携は公式CLIのログインを使い、普段の利用枠と共有します。このアプリはクレジットの購入・チャージを行いません。
+        ① つなぎ方を選ぶ → ② 接続先・モデルを選ぶ → ③「接続を確認して使う」を押すだけで完了します（APIキーは保存しません）。
       </p>
       <form id="ai-form" method="post" action="/">
         <fieldset id="ai-type-choice">
-          <legend>はじめに接続方式を選んでください</legend>
-          <label class="check-row"><input id="ai-type-local" type="radio" name="ai-type" value="local" required />PC内（ローカル）</label>
-          <label class="check-row"><input id="ai-type-subscription" type="radio" name="ai-type" value="subscription" required />サブスク（CLI）</label>
-          <label class="check-row"><input id="ai-type-api" type="radio" name="ai-type" value="api" required />API（従量課金）</label>
+          <legend>1 · つなぎ方を選ぶ</legend>
+          <div class="ai-type-grid">
+            <label class="ai-type-card">
+              <input id="ai-type-subscription" type="radio" name="ai-type" value="subscription" required />
+              <span class="ai-type-head"><b>サブスク（CLI）</b><span class="ai-type-tag">おすすめ</span></span>
+              <small>Antigravity・ChatGPT・Claudeの契約枠（追加課金なし）</small>
+            </label>
+            <label class="ai-type-card">
+              <input id="ai-type-local" type="radio" name="ai-type" value="local" required />
+              <span class="ai-type-head"><b>PC内（ローカル）</b><span class="ai-type-tag">完全無料</span></span>
+              <small>Ollama / LM Studio（外部送信なし）</small>
+            </label>
+            <label class="ai-type-card">
+              <input id="ai-type-api" type="radio" name="ai-type" value="api" required />
+              <span class="ai-type-head"><b>API（従量課金）</b><span class="ai-type-tag">キー入力</span></span>
+              <small>OpenAI / Gemini / OpenRouter API</small>
+            </label>
+          </div>
         </fieldset>
+        <p id="ai-setup-guide" class="ai-setup-guide" role="status">まずは上の3つからつなぎ方を選んでください。Antigravity・ChatGPT・Claudeを契約中なら「サブスク（CLI）」、無料で試すなら「PC内（ローカル）」が手軽です。</p>
         <div class="form-grid">
           <label
-            ><span class="field-label">接続先</span
+            ><span class="field-label">2 · 接続先</span
             ><select id="ai-provider" required disabled>
               <option value="">接続方式を先に選んでください</option>
             </select></label
@@ -1067,17 +1085,8 @@
             ><span class="field-label">ダウンロード済みモデル</span
             ><select id="ai-local-model" required></select
             ><small
-              >8B前後の小さなモデルは、場面の文章が硬くなったり、作り直しが増えたりします。文章を重視するなら、サブスク（Claude Code・Codex）か大きめのモデルがおすすめです。</small
+              >文章を重視するなら大きめのモデルかサブスク（CLI）がおすすめです。</small
           ></label>
-          <label
-            ><span class="field-label">接続先のベースURL</span
-            ><input
-              id="ai-base-url"
-              type="url"
-              value="http://127.0.0.1:11434"
-              required
-              readonly=""
-          /></label>
           <label
             ><span class="field-label"
               >APIキー <small>ローカルでは空欄</small></span
@@ -1088,61 +1097,75 @@
               maxlength="4096"
               placeholder="この画面やセーブには保存しません"
           /></label>
-          <label
-            ><span class="field-label">入力100万トークンの単価</span
-            ><span class="input-unit"
-              ><input
-                id="ai-input-rate"
-                type="number"
-                min="0"
-                max="10000"
-                step="0.001"
-                value="0"
-              /><span>USD</span></span
-            ></label
-          >
-          <label
-            ><span class="field-label">出力100万トークンの単価</span
-            ><span class="input-unit"
-              ><input
-                id="ai-output-rate"
-                type="number"
-                min="0"
-                max="10000"
-                step="0.001"
-                value="0"
-              /><span>USD</span></span
-            ></label
-          >
-          <label
-            ><span class="field-label">起動中の見積り費用の上限</span
-            ><span class="input-unit"
-              ><input
-                id="ai-usd-cap"
-                type="number"
-                min="0.001"
-                max="100"
-                step="0.001"
-                value="1"
-              /><span>USD</span></span
-            ></label
-          >
-          <label
-            ><span class="field-label">起動中の呼び出し回数の上限</span
-            ><input
-              id="ai-request-cap"
-              type="number"
-              min="1"
-              max="300"
-              value="100"
-          /></label>
         </div>
         <p id="api-cost-note" class="field-note">
-          単価は利用モデルの公式料金に合わせてください。費用上限は設定単価からの保守的な見積りで、提供者の請求額を保証する上限ではありません。提供者側の残高や自動チャージ設定は、このアプリから確認・変更しません。API接続の出力は1回1500トークンまで。提供者側の利用制限も併用できます。
+          APIは従量課金です。費用上限は設定単価からの目安で、残高や自動チャージ設定は変更しません。
         </p>
         <p id="subscription-note" class="field-note" hidden>
-          公式CLIにサブスクのアカウントでログインしてから使います。契約の利用枠（5時間枠など）まで使えます。暴走防止の上限は起動中1000回（最大5000回）、同時1件・生成1回120秒まで。APIキーへの自動切り替えはしません。追加利用や自動チャージが有効な場合は提供者側で無効にしてください。このアプリから契約側の課金設定は変更できません。
+          公式CLIのログイン枠を使います。APIキーへの自動切替なし・暴走防止の上限あり。追加利用は各社設定で管理してください。
         </p>
+        <details id="ai-advanced-options" class="model-notes">
+          <summary>詳細設定（呼び出し上限・単価・ベースURL）</summary>
+          <div class="form-grid">
+            <label
+              ><span class="field-label">接続先のベースURL</span
+              ><input
+                id="ai-base-url"
+                type="url"
+                value="http://127.0.0.1:11434"
+                required
+                readonly=""
+            /></label>
+            <label
+              ><span class="field-label">入力100万トークンの単価</span
+              ><span class="input-unit"
+                ><input
+                  id="ai-input-rate"
+                  type="number"
+                  min="0"
+                  max="10000"
+                  step="0.001"
+                  value="0"
+                /><span>USD</span></span
+              ></label
+            >
+            <label
+              ><span class="field-label">出力100万トークンの単価</span
+              ><span class="input-unit"
+                ><input
+                  id="ai-output-rate"
+                  type="number"
+                  min="0"
+                  max="10000"
+                  step="0.001"
+                  value="0"
+                /><span>USD</span></span
+              ></label
+            >
+            <label
+              ><span class="field-label">起動中の見積り費用の上限</span
+              ><span class="input-unit"
+                ><input
+                  id="ai-usd-cap"
+                  type="number"
+                  min="0.001"
+                  max="100"
+                  step="0.001"
+                  value="1"
+                /><span>USD</span></span
+              ></label
+            >
+            <label
+              ><span class="field-label">起動中の呼び出し回数の上限</span
+              ><input
+                id="ai-request-cap"
+                type="number"
+                min="1"
+                max="300"
+                value="100"
+            /></label>
+          </div>
+        </details>
         <div id="model-list-controls">
           <button id="refresh-models" type="button" class="text-button">
             モデル一覧を更新 ↻
@@ -1197,11 +1220,13 @@
           </details>
         </div>
         <details class="model-notes">
-          <summary>サブスクのAI・CLIは使える？</summary>
-          <p class="field-note">
-            使えます。上の接続先で「Codex
-            CLI（ChatGPTサブスク）」か「Claude Code（サブスク）」を選びます。先に公式CLIでサブスクのアカウントにログインしてください。APIキーは使わず、普段のCLIと同じ利用枠を使います。Claude CodeはHaiku・Sonnet・Opusから選べ、初期値はSonnetです。CodexはローカルCLIのモデル一覧で確認した候補から選べ、初期値はgpt-6.1-solです。契約の利用枠まで使い、暴走防止に起動中1000回（最大5000回）・同時1件の上限を設けます。接続時は短いJSONの生成を確認します。アプリはサブスクの残量を取得できず、上限時に有料APIへ自動で切り替えません。追加利用・自動購入が契約側で有効だと課金される場合があるため、各社の設定で無効にしてください。CLI経由でも、場面の情報はその提供者へ送られます。
-          </p>
+          <summary>各サブスクCLIの準備（Antigravity / Codex / Claude）</summary>
+          <ul class="field-note">
+            <li><strong>Antigravity CLI（agy）：</strong>Antigravityにログイン済みならそのまま使えます（Gemini / Claude選択可）。</li>
+            <li><strong>Codex CLI（codex）：</strong>ターミナルで <code>codex</code> にChatGPTアカウントでログインしてから接続してください。</li>
+            <li><strong>Claude Code（claude）：</strong>ターミナルで <code>claude</code> にログインしてから接続してください（Haiku / Sonnet / Opus）。</li>
+          </ul>
+          <p class="field-note">いずれもAPIキー不要・普段の利用枠を共有し、有料APIへの自動切替は行いません。場面データは各提供者へ送られます。</p>
         </details>
         <label id="ai-consent-label" class="check-row" hidden
           ><input id="ai-consent" type="checkbox" />このクラウドAIへ、5年ごとの場面づくりのために年齢・家計・勤務先・家族・選択履歴を送ることに同意します</label

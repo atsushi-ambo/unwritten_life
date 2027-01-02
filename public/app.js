@@ -2286,6 +2286,18 @@ function renderAI() {
   if (!aiState) return;
   const local = !aiState.cloud;
   const ready = aiReady();
+  const providerLabels = {
+    ollama: "Ollama",
+    lmstudio: "LM Studio",
+    "codex-cli": "Codex CLI",
+    "claude-cli": "Claude Code",
+    "agy-cli": "Antigravity CLI",
+    openai: "OpenAI API",
+    gemini: "Gemini API",
+    openrouter: "OpenRouter",
+    custom: "OpenAI互換API",
+  };
+  const providerLabel = providerLabels[aiState.provider] ?? aiState.provider;
   for (const id of ["quick-start", "demo-button", "resume-button"]) $(id).disabled = serverStale;
   if (typeof document !== "undefined")
     for (const chip of document.querySelectorAll(".preset-chip")) chip.disabled = serverStale;
@@ -2298,17 +2310,25 @@ function renderAI() {
     : !ready
       ? "AIが未接続です。「AIの接続」から使うAIを選んでください。"
       : aiState.subscription
-        ? `サブスク：${({ "codex-cli": "Codex CLI", "claude-cli": "Claude Code", "agy-cli": "Antigravity CLI" })[aiState.provider] ?? aiState.provider} / ${aiState.model} · ${aiState.calls}回（暴走防止上限 ${aiState.requestCap}回）`
+        ? `サブスク：${providerLabel} / ${aiState.model} · ${aiState.calls}回（暴走防止上限 ${aiState.requestCap}回）`
         : local ? `PC内：${aiState.provider} / ${aiState.model} · ${aiState.calls}/${aiState.requestCap}回（API課金なし）`
         : `${local ? "PC内" : "クラウド"}：${aiState.provider} / ${aiState.model} · ${aiState.calls}/${aiState.requestCap}回 · 見積り予約 $${aiState.reservedUSD.toFixed(4)} / $${aiState.usdCap}${hosted ? "（累計）" : ""}`;
   $("ai-setup-banner").classList.toggle("is-ready", ready);
+  $("ai-setup-banner").classList.toggle("is-needed", !ready && !serverStale);
+  $("ai-setup-banner").hidden = Boolean(hosted && ready && !serverStale);
+  if ($("ai-setup-badge"))
+    $("ai-setup-badge").textContent = serverStale ? "⚠ 再起動が必要" : ready ? "✓ AI接続済み" : "⚠ 先にAIを接続";
   $("ai-setup-status").textContent = serverStale ? staleNotice : ready
-    ? `✓ AI接続済み：${aiState.subscription ? (({ "codex-cli": "Codex CLI", "claude-cli": "Claude Code", "agy-cli": "Antigravity CLI" })[aiState.provider] ?? aiState.provider) : aiState.provider} / ${aiState.model}`
+    ? `${providerLabel} / ${aiState.model}（すぐ遊べます）`
     : hosted
       ? "OpenAIの接続準備ができていません。少し待って再読み込みしてください。"
-      : "はじめる前に、場面と選択肢をつくるAIを接続してください。";
+      : "はじめる前にAIを接続してください（サブスクCLI・PC内無料・API・約1分）";
   $("ai-setup-button").hidden = hosted || serverStale;
-  $("ai-setup-button").textContent = ready ? "接続を変える ↗" : "AIを接続する ↗";
+  $("ai-setup-button").textContent = ready ? "接続を変える ↗" : "AIを接続する →";
+  if ($("ai-settings-button")?.classList) {
+    $("ai-settings-button").classList.toggle("is-ready", ready);
+    $("ai-settings-button").classList.toggle("is-needed", !ready && !hosted && !serverStale);
+  }
   $("career-generate").disabled =
     generating || !ready || !game || game.ended || isRetiredAt(game);
   $("career-compare-button").disabled =
@@ -3526,8 +3546,27 @@ renderLocalGuide();
 async function refreshModels() {
   const rev = ++modelListRevision,
     provider = $("ai-provider").value;
+  const type = selectedConnectionType();
   const local = ["ollama", "lmstudio"].includes(provider);
   const subscription = ["codex-cli", "claude-cli", "agy-cli"].includes(provider);
+  $("ai-advanced-options").open = provider === "custom";
+  $("ai-setup-guide").textContent = !type
+    ? "まずは上の3つからつなぎ方を選んでください。Antigravity・ChatGPT・Claudeを契約中なら「サブスク（CLI）」、無料で試すなら「PC内（ローカル）」が手軽です。"
+    : type === "subscription" && !provider
+      ? "使うCLIを選んでください。普段ログイン済みの公式CLIならAPIキー不要ですぐ使えます。"
+      : provider === "agy-cli"
+        ? "手順：① Antigravity（agy）にログイン済みならOK → ② モデルを選んで下の「接続を確認して使う」を押すだけ。"
+        : provider === "codex-cli"
+          ? "手順：① ターミナルで codex にログイン済みならOK → ② モデルを選んで下の「接続を確認して使う」を押すだけ。"
+          : provider === "claude-cli"
+            ? "手順：① ターミナルで claude にログイン済みならOK → ② モデルを選んで下の「接続を確認して使う」を押すだけ。"
+            : type === "local" && !provider
+              ? "PCで起動しているローカルAI（Ollama / LM Studio）を選んでください。完全無料・外部送信なしです。"
+              : local
+                ? `手順：① PCで${provider === "ollama" ? "Ollama" : "LM Studio"}を起動 → ② 下のモデルを選んで「接続を確認して使う」を押すだけ（完全無料）。`
+                : type === "api" && !provider
+                  ? "使うAPIサービスを選んでください。APIキーはこの起動中のみメモリに保持し、保存しません。"
+                  : "手順：① APIキーを入力（保存しません） → ② 同意にチェックして「接続を確認して使う」を押します。上限や単価は下の詳細設定で変更できます。";
   $("subscription-note").hidden = !subscription;
   $("api-cost-note").hidden = local || subscription || !provider;
   for (const id of ["ai-base-url", "ai-key", "ai-input-rate", "ai-output-rate", "ai-usd-cap"]) {
