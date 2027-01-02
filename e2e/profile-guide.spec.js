@@ -148,14 +148,23 @@ test("grouped work fields hide irrelevant company input and retain edits when th
  await page.keyboard.press('Escape');
 });
 
-test("compact guide has one, two or three pages and preserves optional notes across modes", async ({page}) => {
+test("compact guide has one, two or three pages, shows voice intro only on step 1, and preserves optional notes across modes", async ({page}) => {
  await page.goto('/'); await page.locator('#guide-open').click();
  await expect(page.locator('#guide-progress')).toHaveText('1 / 1');
+ await expect(page.locator('.guide-voice-intro')).toBeVisible();
+ await expect(page.locator('.guide-voice-intro')).toContainText('話す内容の例');
+ await expect(page.locator('#guide-bulk-open')).toBeVisible();
  await page.locator('#guide-mode').selectOption('standard');
  await expect(page.locator('#guide-input-age')).toBeVisible();
  await expect(page.locator('#guide-input-occupation')).toBeVisible();
+ await expect(page.locator('.guide-voice-intro')).toBeVisible();
+ await expect(page.locator('[data-guide-field="municipality"] .guide-voice')).toHaveCount(1);
+ await expect(page.locator('[data-guide-field="company"] .guide-voice')).toHaveCount(0);
  await page.locator('#guide-next').click();
  await expect(page.locator('#guide-progress')).toHaveText('2 / 2');
+ await expect(page.locator('.guide-voice-intro')).toHaveCount(0);
+ await expect(page.locator('#guide-bulk-open')).toHaveCount(0);
+ await expect(page.locator('.guide-voice')).toHaveCount(0);
  await page.locator('[data-guide-extra] > summary').click();
  await page.locator('#guide-input-notes').fill('架空の経験メモ');
  await page.locator('#guide-back').click();
@@ -164,5 +173,7 @@ test("compact guide has one, two or three pages and preserves optional notes acr
  await page.locator('#guide-mode').selectOption('advanced');
  await page.locator('#guide-next').click(); await page.locator('#guide-next').click();
  await expect(page.locator('#guide-progress')).toHaveText('3 / 3');
+ await expect(page.locator('.guide-voice-intro')).toHaveCount(0);
+ await expect(page.locator('.guide-voice')).toHaveCount(0);
  await expect(page.locator('#guide-next')).toContainText('物語を始める');
 });
