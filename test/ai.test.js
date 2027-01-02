@@ -433,6 +433,32 @@ test("OpenAI Luna uses the scene output allowance without hidden reasoning; othe
   assert.equal(ai.status().calls, 2);
 });
 
+test("Gemini Flash disables hidden reasoning tokens while Gemini Pro keeps defaults", async () => {
+  const requests = [];
+  const ai = makeAI({
+    validateDestination: async () => {},
+    transport: async (_url, options) => {
+      if (!isVerification(options)) requests.push(JSON.parse(options.body));
+      return { status: 200, text: chatText(replyFor(options)) };
+    },
+  });
+  for (const model of ["gemini-2.5-flash", "gemini-2.5-pro"]) {
+    await ai.configure({
+      provider: "gemini",
+      consent: true,
+      model,
+      apiKey: "synthetic-test-key",
+      inputRate: 0.15,
+      outputRate: 0.6,
+      usdCap: 0.1,
+      requestCap: 10,
+    });
+    await ai.generate(encodeSave(createGame(p)), true);
+  }
+  assert.equal(requests[0].reasoning_effort, "none");
+  assert.equal(Object.hasOwn(requests[1], "reasoning_effort"), false);
+});
+
 test("configuration locks discovery and verification; failed reconfiguration cannot leave an old connection ready", async () => {
   for (const stage of ["destination", "models", "verification"]) {
     const entered = Promise.withResolvers(), resume = Promise.withResolvers();
