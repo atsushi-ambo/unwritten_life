@@ -1152,3 +1152,122 @@ export function careerReportCard(game) {
 
   return { axes, average, grade, strongest: strongest.label, weakest: weakest.label, comment };
 }
+
+// Dynamic short-term RPG quests derived purely from current game state (save-compatible).
+const QUEST_CATALOG = Object.freeze([
+  {
+    id: "recoverHealth",
+    priority: 1,
+    when: (g) => !g.ended && (g.health ?? 50) < 45,
+    cleared: (g) => (g.health ?? 50) >= 60,
+    title: "心身のゆとりを60まで回復",
+    detail: (g) => `現在 ${Math.round(g.health ?? 0)} / 60`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round(((g.health ?? 0) / 60) * 100))),
+  },
+  {
+    id: "rankUp",
+    priority: 2,
+    when: (g) => !g.ended && !g.retired && !["venture", "seeking"].includes(g.employer?.kind) && ["unspecified", "staff", "lead"].includes(g.position?.rank ?? "unspecified"),
+    cleared: (g) => ["manager", "specialist", "director", "principal"].includes(g.position?.rank),
+    title: (g) => (g.position?.rank === "lead" ? "管理職・専門職へ昇格する" : "リーダーへ昇格する"),
+    detail: (g) => (g.position?.rank === "lead" ? "現在：リーダー" : "現在：担当"),
+    progress: (g) => (g.position?.rank === "lead" ? 50 : 20),
+  },
+  {
+    id: "income800",
+    priority: 3,
+    when: (g) => !g.ended && !g.retired && (g.income ?? 0) > 0 && (g.income ?? 0) < 800,
+    cleared: (g) => Math.max(g.income ?? 0, ...(g.history ?? []).map((h) => h.income ?? 0)) >= 800,
+    title: "年収800万円を突破する",
+    detail: (g) => `あと ${Math.max(0, Math.round(800 - (g.income ?? 0))).toLocaleString("ja-JP")}万円`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round(((g.income ?? 0) / 800) * 100))),
+  },
+  {
+    id: "income1000",
+    priority: 3,
+    when: (g) => !g.ended && !g.retired && (g.income ?? 0) >= 800 && (g.income ?? 0) < 1000,
+    cleared: (g) => Math.max(g.income ?? 0, ...(g.history ?? []).map((h) => h.income ?? 0)) >= 1000,
+    title: "年収1,000万円の大台へ",
+    detail: (g) => `あと ${Math.max(0, Math.round(1000 - (g.income ?? 0))).toLocaleString("ja-JP")}万円`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round(((g.income ?? 0) / 1000) * 100))),
+  },
+  {
+    id: "income1500",
+    priority: 4,
+    when: (g) => !g.ended && !g.retired && (g.income ?? 0) >= 1000 && (g.income ?? 0) < 1500,
+    cleared: (g) => Math.max(g.income ?? 0, ...(g.history ?? []).map((h) => h.income ?? 0)) >= 1500,
+    title: "年収1,500万円（上位1.4%帯）へ",
+    detail: (g) => `あと ${Math.max(0, Math.round(1500 - (g.income ?? 0))).toLocaleString("ja-JP")}万円`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round(((g.income ?? 0) / 1500) * 100))),
+  },
+  {
+    id: "wealth2000",
+    priority: 4,
+    when: (g) => !g.ended && (g.savings ?? 0) < 2000,
+    cleared: (g) => Math.max(g.savings ?? 0, ...(g.history ?? []).map((h) => h.savings ?? 0)) >= 2000,
+    title: "純資産2,000万円を築く",
+    detail: (g) => `現在 ${Math.round(g.savings ?? 0).toLocaleString("ja-JP")}万 / 2,000万`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round((Math.max(0, g.savings ?? 0) / 2000) * 100))),
+  },
+  {
+    id: "wealth5000",
+    priority: 5,
+    when: (g) => !g.ended && (g.savings ?? 0) >= 2000 && (g.savings ?? 0) < 5000,
+    cleared: (g) => Math.max(g.savings ?? 0, ...(g.history ?? []).map((h) => h.savings ?? 0)) >= 5000,
+    title: "純資産5,000万円を突破",
+    detail: (g) => `現在 ${Math.round(g.savings ?? 0).toLocaleString("ja-JP")}万 / 5,000万`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round((Math.max(0, g.savings ?? 0) / 5000) * 100))),
+  },
+  {
+    id: "wealth100m",
+    priority: 5,
+    when: (g) => !g.ended && (g.savings ?? 0) >= 5000 && (g.savings ?? 0) < 10000,
+    cleared: (g) => Math.max(g.savings ?? 0, ...(g.history ?? []).map((h) => h.savings ?? 0)) >= 10000,
+    title: "億り人（純資産1億円）を目指す",
+    detail: (g) => `現在 ${Math.round(g.savings ?? 0).toLocaleString("ja-JP")}万 / 1億円`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round((Math.max(0, g.savings ?? 0) / 10000) * 100))),
+  },
+  {
+    id: "study365",
+    priority: 6,
+    when: (g) => !g.ended && (g.studyHours ?? 0) < 365,
+    cleared: (g) => (g.studyHours ?? 0) >= 365,
+    title: "累計365時間の学びを積む",
+    detail: (g) => `現在 ${Math.round(g.studyHours ?? 0)} / 365時間`,
+    progress: (g) => Math.max(0, Math.min(100, Math.round(((g.studyHours ?? 0) / 365) * 100))),
+  },
+]);
+
+export function activeCareerQuests(game) {
+  const clearedIds = QUEST_CATALOG.filter((q) => q.cleared(game)).map((q) => q.id);
+  const active = QUEST_CATALOG
+    .filter((q) => q.when(game) && !q.cleared(game))
+    .sort((a, b) => a.priority - b.priority)
+    .slice(0, 2)
+    .map((q) => ({
+      id: q.id,
+      title: typeof q.title === "function" ? q.title(game) : q.title,
+      detail: q.detail(game),
+      progress: q.progress(game),
+    }));
+  return { active, clearedIds };
+}
+
+export function characterVoiceLine(game) {
+  const last = (game.history ?? []).at(-1);
+  if (game.ended || game.retired) return "長い旅路だったな…ここまで積み上げた歩みを振り返ろう。";
+  if (last?.incident?.id === "layoff") return "まさかの人員整理…まずは深呼吸して、次の一手を立て直そう。";
+  if (last?.incident?.leave || last?.incident?.id === "leaveContinues") return "少し無理しすぎたかも。焦らず回復を最優先にしよう。";
+  if (last?.incident?.id === "scout") return "おっ、他社からスカウトの連絡が来たぞ！話だけでも聞いてみようか。";
+  if (last?.incident?.id === "promotionOffer") return "上司から昇進の打診が来た！受けるか、別の道を選ぶか迷うな。";
+  if (last?.outcome?.promotion) return "やった、昇格できた！責任も増えるけど気合が入る。";
+  if (last?.choice === "switch") return "新しい職場でのスタート。まずは現場に馴染んで手応えをつかみたい。";
+  if (["startup", "opportunity"].includes(last?.choice)) return "ついに自分の事業が始まった。不安もあるけど、ここからが本番だ。";
+  if (last?.incident?.tone === "good") return "いい追い風が吹いている！この流れを次の5年に活かしたい。";
+  if (last?.incident?.tone === "hard") return "思わぬ波乱があったな…無理しすぎず体制を立て直そう。";
+  if ((game.health ?? 60) < 35) return "だいぶ疲れが溜まってきたな…そろそろ休む頃合いかも。";
+  const prevIncome = (game.history ?? []).at(-2)?.income ?? game.profile?.income ?? 0;
+  if (last && last.income - prevIncome >= 80) return "年収がぐっと伸びた！この勢いで次のステージを狙うか、備えるか。";
+  if ((game.decisions ?? []).length === 0) return "さあ、ここから始まる。最初の5年、どの道を選ぼうか。";
+  return "悪くないペース。次の5年でどう仕掛けるか、じっくり考えよう。";
+}

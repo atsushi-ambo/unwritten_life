@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CAREER_ACHIEVEMENTS,
+  activeCareerQuests,
   careerAchievements,
   careerReportCard,
   careerTitle,
+  characterVoiceLine,
   japanIncomeBracket,
   randomJapaneseProfile,
 } from "../public/careers.js";
@@ -185,4 +187,39 @@ test("careerReportCard computes 5 RPG axes, grade, and grounded Japanese comment
   const lowReport = careerReportCard(struggling);
   assert.ok(["B", "C"].includes(lowReport.grade));
   assert.ok(lowReport.average < report.average);
+});
+
+test("activeCareerQuests generates contextual short-term goals with progress and tracks cleared quests", () => {
+  const start = createGame(sampleProfile({ age: 30, income: 650, savings: 400, rank: "staff" }), "steady", 111);
+  const q1 = activeCareerQuests(start);
+  assert.ok(q1.active.length >= 2 && q1.active.length <= 3);
+  for (const quest of q1.active) {
+    assert.ok(quest.id && quest.title && quest.detail);
+    assert.ok(quest.progress >= 0 && quest.progress <= 100);
+  }
+  const rich = {
+    ...createGame(sampleProfile({ age: 36, income: 1100, savings: 2500, rank: "manager" }), "steady", 222),
+    health: 30,
+  };
+  const q2 = activeCareerQuests(rich);
+  assert.ok(q2.active.some((q) => q.id === "recoverHealth"), "low health triggers recovery quest");
+  assert.ok(q2.clearedIds.includes("income1000"), "1100万 clears income1000 quest");
+  assert.ok(q2.clearedIds.includes("wealth2000"), "2500万 clears wealth2000 quest");
+});
+
+test("characterVoiceLine reacts naturally to recent promotions, scouts, layoffs, and health state", () => {
+  const base = createGame(sampleProfile({ age: 32, income: 920 }), "steady", 333);
+  assert.ok(characterVoiceLine(base).length >= 8);
+  const promoted = {
+    ...base,
+    history: [{ year: 2026, age: 32, income: 1050, savings: 1400, health: 60, choice: "promote", outcome: { promotion: "manager", kind: "success" } }],
+  };
+  assert.match(characterVoiceLine(promoted), /昇格|責任|気合/);
+  const scouted = {
+    ...base,
+    history: [{ year: 2026, age: 32, income: 920, savings: 1300, health: 60, choice: "focus", incident: { id: "scout", title: "スカウト" } }],
+  };
+  assert.match(characterVoiceLine(scouted), /スカウト/);
+  const lowHealth = { ...base, health: 28 };
+  assert.match(characterVoiceLine(lowHealth), /疲|休/);
 });

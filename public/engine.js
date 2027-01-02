@@ -4844,8 +4844,11 @@ export function branchReview(g) {
 // routes using the real advance() engine across `runs` distinct seeds.
 // Never mutates `game` or changes saved history/hashes.
 export function simulateWhatIfRoutes(game, { runs = 20, years = 10, seedOffset = 0 } = {}) {
-  const count = clamp(Math.round(runs), 5, 50);
-  const horizon = clamp(Math.round(years), 3, 20);
+  const safeRuns = Number.isFinite(Number(runs)) ? Math.round(Number(runs)) : 20;
+  const safeYears = Number.isFinite(Number(years)) ? Math.round(Number(years)) : 10;
+  const safeOffset = Number.isFinite(Number(seedOffset)) ? Math.round(Number(seedOffset)) : 0;
+  const count = clamp(safeRuns, 5, 50);
+  const horizon = clamp(safeYears, 3, 20);
   const role = game.employer?.role && game.employer.role !== "other" ? game.employer.role : "tech";
   const workModel = game.employer?.workModel ?? game.profile?.workModel ?? "unknown";
   const canStartup = !game.retired && game.employer?.kind !== "venture" && game.cash >= 60;
@@ -4934,7 +4937,7 @@ export function simulateWhatIfRoutes(game, { runs = 20, years = 10, seedOffset =
     return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo));
   };
 
-  const baseSeed = ((game.seed ?? 1) >>> 0) + (seedOffset * 7919);
+  const baseSeed = ((game.seed ?? 1) >>> 0) + (safeOffset * 7919);
   const startStep = (game.history ?? []).length;
 
   const routes = routeDefs.map((def, routeIdx) => {
@@ -4993,7 +4996,7 @@ export function simulateWhatIfRoutes(game, { runs = 20, years = 10, seedOffset =
   return {
     runs: count,
     years: horizon,
-    seedOffset,
+    seedOffset: safeOffset,
     fromAge: game.age,
     toAge: Math.min(game.profile.retirementAge ?? 65, game.age + horizon),
     baseIncome: Math.round(game.income),
