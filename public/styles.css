@@ -3489,3 +3489,161 @@ button.rpg-mini-map:hover { border-color: var(--gold); }
     font-size: 9.5px;
   }
 }
+
+/* Playtest polish: 5-axis RPG radar report card, 4x2 ending stats, live timeline strip, compact profile guide & career dialog */
+.timeline-live-strip {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border: 2px solid var(--window);
+  background: var(--window);
+  color: var(--gold);
+  font: 700 12px/1.4 Menlo, Consolas, var(--sans);
+}
+.report-card {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 3px solid var(--window);
+  background: #f6f4e4;
+  box-shadow: 4px 4px 0 #203b4326;
+}
+.report-radar-svg {
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+  margin: 0 auto;
+}
+.report-card-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.report-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.report-card-title .eyebrow,
+.achievements-head .eyebrow {
+  margin: 0 0 2px;
+  color: var(--green);
+}
+.report-card-title h4,
+.achievements-head h4 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  color: var(--window);
+}
+.report-comment {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.report-axes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.report-axes > div {
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  text-align: center;
+}
+.report-axes dt {
+  font-size: 10px;
+  color: var(--muted);
+}
+.report-axes dd {
+  margin: 1px 0;
+  font: 800 15px/1.2 Menlo, Consolas, var(--sans);
+  color: var(--window);
+}
+.report-axes small {
+  display: block;
+  font-size: 9.5px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+@media (min-width: 641px) {
+  .life-story-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .life-story-stats dd {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .profile-guide .guide-scroll {
+    padding: 14px 22px;
+  }
+  .profile-guide .guide-scroll h2 {
+    font-size: 22px;
+    margin: 0 0 8px;
+  }
+  .profile-guide .guide-fields {
+    gap: 8px 14px;
+  }
+  .profile-guide .guide-field .field-label {
+    margin-bottom: 3px;
+    font-size: 12px;
+  }
+  .profile-guide .guide-field input:not([type="checkbox"]),
+  .profile-guide .guide-field select {
+    min-height: 36px;
+    font-size: 14px;
+    padding: 5px 8px;
+  }
+  .profile-guide .guide-overview {
+    padding-top: 8px;
+    margin: 8px 0 0;
+    line-height: 1.5;
+  }
+  .profile-guide .guide-nav {
+    padding: 10px 22px;
+  }
+  #career-dialog {
+    width: min(920px, calc(100% - 32px));
+    padding: max(14px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+  #career-dialog h2 {
+    font-size: 20px;
+    margin: 2px 0 4px;
+  }
+  #career-dialog p {
+    margin: 4px 0;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  #career-dialog .switch-age-stats {
+    padding: 8px 12px;
+    margin: 6px 0 8px;
+  }
+  #career-dialog .career-offers {
+    gap: 10px;
+    margin: 10px 0;
+  }
+  #career-dialog .career-offer-button {
+    padding: 10px 12px;
+  }
+}
+@media (max-width: 640px) {
+  .report-card {
+    grid-template-columns: 1fr;
+  }
+  .report-axes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .life-story-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

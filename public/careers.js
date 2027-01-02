@@ -1106,3 +1106,49 @@ export function randomJapaneseProfile(seed = 1) {
     },
   };
 }
+
+// Pure 5-axis RPG Career Report Card (presentation-only, save-compatible).
+export function careerReportCard(game) {
+  const clampScore = (v) => Math.max(0, Math.min(100, Math.round(v)));
+  const hist = game.history ?? [];
+  const peakIncome = Math.max(game.income ?? 0, ...hist.map((h) => h.income ?? 0));
+  const netWorth = game.savings ?? 0;
+
+  // Map peak income (0..1200+万) and net worth (0..10000+万) smoothly to 0..100.
+  const incomeScore = clampScore(peakIncome <= 0 ? 0 : Math.min(100, (peakIncome / 1200) * 90 + (peakIncome > 1200 ? Math.min(10, (peakIncome - 1200) / 80) : 0)));
+  const wealthScore = clampScore(netWorth <= 0 ? 5 : Math.min(100, Math.sqrt(netWorth / 10000) * 100));
+  const skillScore = clampScore(game.skill ?? 50);
+  const healthScore = clampScore(game.health ?? 50);
+  const connectionScore = clampScore(game.connection ?? 50);
+
+  const axes = [
+    { key: "income", label: "収入力", score: incomeScore, detail: `ピーク ${Math.round(peakIncome).toLocaleString("ja-JP")}万` },
+    { key: "wealth", label: "資産力", score: wealthScore, detail: `純資産 ${Math.round(netWorth).toLocaleString("ja-JP")}万` },
+    { key: "skill", label: "スキル", score: skillScore, detail: `${skillScore}/100` },
+    { key: "health", label: "ゆとり", score: healthScore, detail: `${healthScore}/100` },
+    { key: "connection", label: "つながり", score: connectionScore, detail: `${connectionScore}/100` },
+  ];
+
+  const average = Math.round(axes.reduce((sum, a) => sum + a.score, 0) / axes.length);
+  const grade = average >= 78 ? "S" : average >= 63 ? "A" : average >= 48 ? "B" : "C";
+
+  const strongest = [...axes].sort((a, b) => b.score - a.score)[0];
+  const weakest = [...axes].sort((a, b) => a.score - b.score)[0];
+
+  let comment;
+  if (grade === "S") {
+    comment = `「${strongest.label}」を筆頭に5項目すべてが高水準。仕事も暮らしもやり切った伝説級のキャリア！`;
+  } else if (incomeScore >= 75 && healthScore < 45) {
+    comment = "高い収入を勝ち取った一方、心身のゆとりは削られがちだった。次は休養や暮らし重視のルートも面白いかも。";
+  } else if (wealthScore >= 75 && incomeScore < 65) {
+    comment = "堅実な資産形成が光るキャリア。派手さよりも手元の安心感を着実に積み上げた。";
+  } else if (healthScore >= 72 && connectionScore >= 65) {
+    comment = "心と体のゆとり、人とのつながりをしっかり守り抜いた豊かな歩み。";
+  } else if (skillScore >= 75) {
+    comment = `「${strongest.label}」が大きな武器になったキャリア。「${weakest.label}」を伸ばす別ルートも試してみよう。`;
+  } else {
+    comment = `いちばん伸びたのは「${strongest.label}」。次は「${weakest.label}」を意識した別ルートで違いを比べてみよう。`;
+  }
+
+  return { axes, average, grade, strongest: strongest.label, weakest: weakest.label, comment };
+}

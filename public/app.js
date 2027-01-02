@@ -61,6 +61,7 @@ import {
   lifeStory,
   lifeChartSeries,
   careerAchievements,
+  careerReportCard,
   careerTitle,
   japanIncomeBracket,
   randomJapaneseProfile,
@@ -605,7 +606,7 @@ function renderCareerResume() {
   card.setAttribute("aria-labelledby", "resume-title");
   const title = node("h3", "勤務先と役割");
   title.id = "resume-title";
-  card.append(renderLifeStory(), ...(typeof renderAchievementsPanel === "function" ? [renderAchievementsPanel(game)] : []), renderLifeChart(game), renderShareCard(), title, node("p", `${game.profile.age}歳から${game.age}歳まで・${game.decisions.length}年間。ゲーム内の架空の経歴で、実際の職務経歴を証明するものではありません。`, "resume-period"));
+  card.append(renderLifeStory(), ...(typeof renderCareerReportCard === "function" ? [renderCareerReportCard(game)] : []), ...(typeof renderAchievementsPanel === "function" ? [renderAchievementsPanel(game)] : []), renderLifeChart(game), renderShareCard(), title, node("p", `${game.profile.age}歳から${game.age}歳まで・${game.decisions.length}年間。ゲーム内の架空の経歴で、実際の職務経歴を証明するものではありません。`, "resume-period"));
   const timeline = node("ol", undefined, "resume-timeline");
   for (const t of record.tenures) {
     const row = node("li");
@@ -931,8 +932,12 @@ function renderRevealedStatus() {
   renderCareerMap($("career-map"), state);
   if ($("live-life-chart") && typeof renderLifeChart === "function")
     $("live-life-chart").replaceChildren(renderLifeChart(state));
-  if ($("live-achievements") && typeof renderAchievementsPanel === "function")
-    $("live-achievements").replaceChildren(renderAchievementsPanel(state));
+  if ($("live-achievements") && typeof renderAchievementsPanel === "function") {
+    const items = [];
+    if (typeof renderCareerReportCard === "function") items.push(renderCareerReportCard(state));
+    items.push(renderAchievementsPanel(state));
+    $("live-achievements").replaceChildren(...items);
+  }
   if (typeof checkNewAchievements === "function") checkNewAchievements(state);
   $("chapter-label").textContent = state.ended
     ? "EPILOGUE · これまでの歩み"
@@ -1163,6 +1168,14 @@ function renderTimelineControls() {
   $("timeline-status").textContent = revealing
     ? `${timelineShown > game.history.length - lastJourney.entries.length ? `${game.history[timelineShown - 1].year}年まで表示 · ` : ""}${timelineShown - (game.history.length - lastJourney.entries.length)} / ${lastJourney.entries.length}年${timelinePaused ? " · 一時停止中" : " · 時間が進んでいます…"}`
     : lastJourney?.stopReason || `ここまでの歩みを踏まえて、${directionSpan(game)}の方針を選ぼう。`;
+  if ($("timeline-live-strip")) {
+    $("timeline-live-strip").hidden = !revealing;
+    if (revealing) {
+      const live = revealedTimelineState(game, timelineShown);
+      $("timeline-live-strip").textContent =
+        `▶ ${live.year}年（${live.age}歳） · 年収 約${money(live.income)}万円 · 純資産 約${money(live.savings)}万円`;
+    }
+  }
   const blockStart = game.directionBlocks?.at(-1)?.[0] ?? Math.max(0, game.history.length - 1);
   const direction = game.history[blockStart];
   $("journey-direction").textContent = direction ? `選んだ方針：${displayIntention(direction)}` : "";
@@ -2119,6 +2132,67 @@ function checkNewAchievements(state) {
   if (newly.length) {
     toast(`🏆 実績解除：${newly[0].icon} ${newly[0].name}${newly.length > 1 ? ` ほか${newly.length - 1}件` : ""}`);
   }
+}
+function renderCareerReportCard(state) {
+  const card = node("section", undefined, "report-card");
+  if (!state || typeof careerReportCard !== "function" || typeof document?.createElementNS !== "function") return card;
+  const rep = careerReportCard(state);
+  const cx = 104, cy = 96, r = 62;
+  const angleFor = (idx) => -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+  const pt = (idx, ratio) => {
+    const a = angleFor(idx);
+    return [cx + Math.cos(a) * r * ratio, cy + Math.sin(a) * r * ratio];
+  };
+  const svg = svgEl("svg", {
+    class: "report-radar-svg",
+    viewBox: "0 0 208 192",
+    role: "img",
+    "aria-label": `5大ステータス通信簿 総合ランク${rep.grade}（${rep.axes.map((a) => `${a.label}${a.score}`).join("・")}）`,
+  });
+  for (const ring of [1, 0.66, 0.33]) {
+    const pts = rep.axes.map((_, i) => pt(i, ring).map((v) => v.toFixed(1)).join(",")).join(" ");
+    svg.append(svgEl("polygon", { points: pts, fill: ring === 1 ? "#fffbed" : "none", stroke: "#c4cbb3", "stroke-width": ring === 1 ? 1.5 : 1 }));
+  }
+  for (let i = 0; i < 5; i++) {
+    const [x2, y2] = pt(i, 1);
+    svg.append(svgEl("line", { x1: cx, y1: cy, x2: x2.toFixed(1), y2: y2.toFixed(1), stroke: "#d4dac4", "stroke-width": 1 }));
+    const [lx, ly] = pt(i, 1.24);
+    const label = svgEl("text", {
+      x: lx.toFixed(1),
+      y: (ly + 3).toFixed(1),
+      "text-anchor": "middle",
+      fill: "#172f48",
+      "font-size": 10.5,
+      "font-weight": 700,
+    });
+    label.textContent = rep.axes[i].label;
+    svg.append(label);
+  }
+  const polyPts = rep.axes.map((a, i) => pt(i, Math.max(0.12, a.score / 100)).map((v) => v.toFixed(1)).join(",")).join(" ");
+  svg.append(svgEl("polygon", { points: polyPts, fill: "#386f5448", stroke: "#265c41", "stroke-width": 2.2 }));
+  for (let i = 0; i < 5; i++) {
+    const [px, py] = pt(i, Math.max(0.12, rep.axes[i].score / 100));
+    svg.append(svgEl("rect", { x: (px - 2.5).toFixed(1), y: (py - 2.5).toFixed(1), width: 5, height: 5, fill: "#b85d3b", stroke: "#fffbed", "stroke-width": 1 }));
+  }
+  const body = node("div", undefined, "report-card-body");
+  const head = node("div", undefined, "report-card-head");
+  head.append(
+    node("span", rep.grade, `career-rank-badge rank-${rep.grade.toLowerCase()}`),
+    node("div", undefined, "report-card-title"),
+  );
+  head.lastChild.append(
+    node("p", state.ended ? "FINAL REPORT · キャリア通信簿" : "LIVE REPORT · いまの通信簿", "eyebrow"),
+    node("h4", `総合評価 ${rep.grade}ランク（平均 ${rep.average}点）`),
+  );
+  const scores = node("dl", undefined, "report-axes");
+  for (const a of rep.axes) {
+    const row = node("div");
+    row.append(node("dt", a.label), node("dd", `${a.score}`), node("small", a.detail));
+    scores.append(row);
+  }
+  body.append(head, node("p", rep.comment, "report-comment"), scores);
+  card.append(svg, body);
+  return card;
 }
 function renderAchievementsPanel(state) {
   const wrap = node("div", undefined, "achievements-card");
