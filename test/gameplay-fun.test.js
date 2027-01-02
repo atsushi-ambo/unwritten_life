@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   CAREER_ACHIEVEMENTS,
   careerAchievements,
+  careerReportCard,
   careerTitle,
   japanIncomeBracket,
   randomJapaneseProfile,
@@ -153,4 +154,35 @@ test("randomJapaneseProfile creates valid varied synthetic Japanese careers acce
     seen.add(`${generated.profile.job}:${generated.profile.companyType}:${generated.profile.region}`);
   }
   assert.ok(seen.size >= 8, `expected diverse careers, got ${seen.size}`);
+});
+
+test("careerReportCard computes 5 RPG axes, grade, and grounded Japanese comment without mutating game", () => {
+  const rich = {
+    ...createGame(sampleProfile({ income: 1250, savings: 9500 }), "steady", 808),
+    skill: 84,
+    health: 76,
+    connection: 72,
+  };
+  const before = encodeSave(rich);
+  const report = careerReportCard(rich);
+  assert.equal(encodeSave(rich), before);
+  assert.equal(report.axes.length, 5);
+  assert.deepEqual(report.axes.map((a) => a.key), ["income", "wealth", "skill", "health", "connection"]);
+  for (const axis of report.axes) {
+    assert.ok(axis.score >= 0 && axis.score <= 100);
+    assert.ok(axis.label.length > 0);
+  }
+  assert.ok(["S", "A", "B", "C"].includes(report.grade));
+  assert.equal(report.grade, "S");
+  assert.ok(report.comment.length >= 10);
+
+  const struggling = {
+    ...createGame(sampleProfile({ income: 320, savings: 80 }), "steady", 909),
+    skill: 30,
+    health: 28,
+    connection: 32,
+  };
+  const lowReport = careerReportCard(struggling);
+  assert.ok(["B", "C"].includes(lowReport.grade));
+  assert.ok(lowReport.average < report.average);
 });
