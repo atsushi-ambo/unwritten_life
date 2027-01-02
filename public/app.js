@@ -60,9 +60,11 @@ import {
   COMPANY_DISCOVERY_NOTE,
   lifeStory,
   lifeChartSeries,
+  activeCareerQuests,
   careerAchievements,
   careerReportCard,
   careerTitle,
+  characterVoiceLine,
   japanIncomeBracket,
   randomJapaneseProfile,
   shareCardContent,
@@ -1063,6 +1065,15 @@ function appendTimelineYear(h, index, target = $("journey-years")) {
                   ? ["☕ ひと休み", "is-calm"]
                   : null;
   if (stamp) eyebrow.append(node("span", stamp[0], `timeline-stamp ${stamp[1]}`));
+  if (Number.isFinite(h.outcome?.chance)) {
+    const pct = `${(h.outcome.chance * 100).toFixed(h.outcome.chance < 0.1 ? 1 : 0)}%`;
+    const hit = h.outcome.kind === "success";
+    eyebrow.append(node("span", hit ? `🎲 ${pct} 突破！` : `🎲 ${pct} 届かず`, `timeline-roll ${hit ? "is-hit" : "is-miss"}`));
+  }
+  if (Number.isFinite(h.incident?.chance) && h.incident.chance > 0) {
+    const pct = `${(h.incident.chance * 100).toFixed(h.incident.chance < 0.05 ? 1 : 0)}%`;
+    eyebrow.append(node("span", `⚡ 確率 ${pct}`, `timeline-roll ${h.incident.tone === "hard" ? "is-hard" : "is-good"}`));
+  }
   row.append(
     eyebrow,
     node("h3", timelineHeading(h, index)),
@@ -1172,8 +1183,16 @@ function renderTimelineControls() {
     $("timeline-live-strip").hidden = !revealing;
     if (revealing) {
       const live = revealedTimelineState(game, timelineShown);
+      const recent = live.history.at(-1);
+      const big = recent?.outcome?.promotion
+        ? `★ 昇格！`
+        : recent?.incident?.title
+          ? `⚡ ${recent.incident.title}`
+          : recent?.choice === "switch"
+            ? `⇄ 転職スタート！`
+            : "";
       $("timeline-live-strip").textContent =
-        `▶ ${live.year}年（${live.age}歳） · 年収 約${money(live.income)}万円 · 純資産 約${money(live.savings)}万円`;
+        `▶ ${live.year}年（${live.age}歳） · 年収 約${money(live.income)}万円 · 純資産 約${money(live.savings)}万円${big ? `  |  ${big}` : ""}`;
     }
   }
   const blockStart = game.directionBlocks?.at(-1)?.[0] ?? Math.max(0, game.history.length - 1);
@@ -1501,6 +1520,7 @@ function renderGame() {
     stat("その他の借入", money(game.debt), "万円"),
   );
   const oddsPanel = renderCareerOddsPanel(game);
+  const questPanel = typeof renderQuestPanel === "function" ? renderQuestPanel(game) : null;
   $("stats").replaceChildren(
     stat("仕事とAIのスキル", String(Math.round(game.skill)), "/100", change("skill"), game.skill),
     stat(
@@ -1524,6 +1544,7 @@ function renderGame() {
       change("freedom"),
       game.freedom,
     ),
+    ...(questPanel ? [questPanel] : []),
     oddsPanel,
     breakdown,
   );
@@ -2027,14 +2048,17 @@ function renderRpgStage(state) {
   if (["learn", "studyDaily"].includes(last?.choice)) {
     svg.append(svgEl("rect", { x: px + 16, y: py + 14, width: 6, height: 6, fill: "#fffbed" }));
   }
-  // Bottom RPG live strip with year-delta ticker and clickable mini career map
+  // Bottom RPG live strip with character voice line, year-delta ticker, and clickable mini career map
   const foot = node("div", undefined, "rpg-stage-foot");
+  const voice = typeof characterVoiceLine === "function" ? characterVoiceLine(state) : "";
   const treatment = state.decisions.length >= (state.payTypeFrom ?? 0) ? payTypeLabel(state.employer) : "";
   const rank = inCompany(state) && state.position?.rank && state.position.rank !== "unspecified"
     ? ` · ${RANKS[state.position.rank].label}` : "";
-  foot.append(node("span",
-    `${state.employer.name}${rank}${treatment ? ` · ${treatment}` : ""}`,
-    "rpg-stage-caption"));
+  const caption = node("span",
+    voice ? `💬 「${voice}」` : `${state.employer.name}${rank}${treatment ? ` · ${treatment}` : ""}`,
+    "rpg-stage-caption");
+  caption.title = `${state.employer.name}${rank}${treatment ? ` · ${treatment}` : ""}`;
+  foot.append(caption);
   if (last) {
     const prev = state.history.at(-2) ?? { income: state.profile.income, health: 65 };
     const incDiff = Math.round(last.income - prev.income);
@@ -2117,21 +2141,49 @@ function renderCareerOddsPanel(state) {
 }
 let knownAchievementSeed = null;
 let knownAchievementIds = new Set();
+let knownClearedQuestIds = new Set();
 function checkNewAchievements(state) {
   if (!state || typeof careerAchievements !== "function") return;
   const runKey = `${state.seed}:${state.profile?.age}:${state.profile?.company}`;
   const current = careerAchievements(state);
   const currentIds = new Set(current.unlocked.map((a) => a.id));
+  const quests = typeof activeCareerQuests === "function" ? activeCareerQuests(state) : { clearedIds: [] };
+  const currentQuests = new Set(quests.clearedIds);
   if (knownAchievementSeed !== runKey || state.decisions.length === 0) {
     knownAchievementSeed = runKey;
     knownAchievementIds = currentIds;
+    knownClearedQuestIds = currentQuests;
     return;
   }
   const newly = current.unlocked.filter((a) => !knownAchievementIds.has(a.id));
+  const newlyClearedQuest = quests.clearedIds.filter((id) => !knownClearedQuestIds.has(id));
   knownAchievementIds = currentIds;
+  knownClearedQuestIds = currentQuests;
   if (newly.length) {
     toast(`🏆 実績解除：${newly[0].icon} ${newly[0].name}${newly.length > 1 ? ` ほか${newly.length - 1}件` : ""}`);
+  } else if (newlyClearedQuest.length) {
+    toast("🎯 目標クエスト達成！次のステージへ！");
   }
+}
+function renderQuestPanel(state) {
+  if (!state || state.ended || typeof activeCareerQuests !== "function") return null;
+  const { active } = activeCareerQuests(state);
+  if (!active.length) return null;
+  const box = node("section", undefined, "quest-panel");
+  box.setAttribute("aria-label", "いまの目標クエスト");
+  box.append(node("p", "🎯 いまの目標", "quest-title"));
+  for (const q of active) {
+    const item = node("div", undefined, "quest-item");
+    const row = node("div", undefined, "quest-head");
+    row.append(node("b", q.title), node("small", q.detail));
+    const bar = node("div", undefined, "quest-bar");
+    const fill = node("span", undefined, "quest-bar-fill");
+    if (fill.style) fill.style.width = `${Math.max(4, q.progress)}%`;
+    bar.append(fill);
+    item.append(row, bar);
+    box.append(item);
+  }
+  return box;
 }
 function renderCareerReportCard(state) {
   const card = node("section", undefined, "report-card");

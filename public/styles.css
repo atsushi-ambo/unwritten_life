@@ -3647,3 +3647,72 @@ button.rpg-mini-map:hover { border-color: var(--gold); }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* RPG active quest widget & probability roll drama badges */
+.quest-panel {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border: 2px solid var(--window);
+  background: #f6f4e4;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.quest-title {
+  margin: 0;
+  font: 700 10.5px/1.2 var(--sans);
+  color: var(--window);
+  letter-spacing: 0.04em;
+}
+.quest-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.quest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+}
+.quest-head b {
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.quest-head small {
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.quest-bar {
+  height: 5px;
+  border: 1px solid var(--window);
+  background: #e2e4d4;
+}
+.quest-bar-fill {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #326e51 0 4px, #24523b 4px 6px);
+}
+.timeline-roll {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  font: 700 10px/1.3 Menlo, Consolas, var(--sans);
+  vertical-align: middle;
+}
+.timeline-roll.is-hit,
+.timeline-roll.is-good {
+  color: #1f5c3a;
+  background: #dff0e2;
+}
+.timeline-roll.is-miss {
+  color: #6b5a2b;
+  background: #f5efd6;
+}
+.timeline-roll.is-hard {
+  color: #8c281b;
+  background: #f8ded8;
+}
