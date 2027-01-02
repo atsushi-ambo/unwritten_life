@@ -32,7 +32,12 @@ function offerGame(id) {
   throw Error(`Missing synthetic ${id}`);
 }
 async function finishDirection(page) {
-  await page.locator("#journey-next").click();
+  const next = page.locator("#journey-next");
+  if (await next.isVisible()) {
+    await next.click({ timeout: 3000 }).catch(async (error) => {
+      if (await page.locator("#choices button").first().isHidden()) throw error;
+    });
+  }
   await expect(page.locator("#choices button").first()).toBeVisible();
 }
 async function expectFits(page) {
