@@ -7,7 +7,7 @@ import {
   createGame as originalCreateGame, advance, advanceYears, availableChoices, suggestedChoices,
   eventFor, amortizeYear, encodeSave, decodeSave, replay, compareWorlds,
   applyScene, validateGeneratedScene, profileStoryContext, MAX_AGE, CHOICES,
-  careerSeenUntil, previousDirectionStep,
+  careerSeenUntil, previousDirectionStep, japanPensionTakeHome,
 } from "../public/engine.js";
 
 // Preserve the historical incident distribution in existing scenarios.
@@ -46,7 +46,7 @@ function checkBudget(before, next) {
 function replayAt(g, length, scenes = {}) {
   return replay(g.profile, g.scenario, g.seed, g.decisions.slice(0, length),
     scenes, false, g.dynamicFrom, g.worldFrom, g.retirementFrom,
-    g.careLeaveSalaryFrom, g.prepayFrom, g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom, g.careerEndFrom, g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom, g.reemploymentPayFrom, g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom, undefined, g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom);
+    g.careLeaveSalaryFrom, g.prepayFrom, g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom, g.careerEndFrom, g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom, g.reemploymentPayFrom, g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom, undefined, g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom, g.statsV2From);
 }
 const scene = {
   title: "住まいと手元の備えを考える",
@@ -85,7 +85,7 @@ test("yearly budgets reconcile rent, mortgage, family, pensions and financial tr
         const b = checkBudget(before, g);
         if (p.age >= 65) {
           assert.equal(b.income, 0);
-          assert.equal(b.pension, p.pension * 0.76);
+          close(b.pension, japanPensionTakeHome(p.pension).net);
         }
         if (before.housing === "rent" && action !== "home" && action !== "move")
           assert.equal(b.housing, -before.rent * 12);

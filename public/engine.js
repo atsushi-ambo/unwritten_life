@@ -142,6 +142,7 @@ export const careerOffers = (g) => g.decisions.length >= (g.offersFrom ?? 0);
 export const switchPay = (g) => g.decisions.length >= (g.switchPayFrom ?? 0);
 export const switchPayAge = (g) => g.decisions.length >= (g.switchPayAgeFrom ?? 0);
 export const wageRealism = (g) => g.decisions.length >= (g.wageRealismFrom ?? 0);
+export const statsV2 = (g) => g.decisions.length >= (g.statsV2From ?? 0);
 // MHLW 雇用動向調査 2024 (令和6年, 概況 p.13): of people who changed jobs, 29.4%
 // earned 10%+ more, 11.1% up to 10% more, 28.4% the same, 7.7% up to 10% less
 // and 21.7% 10%+ less; the unreported 1.7% joins the top band. A draw maps to those bands; measured by
@@ -1092,6 +1093,7 @@ export function createGame(
   switchPayFrom = 0,
   switchPayAgeFrom = 0,
   wageRealismFrom = 0,
+  statsV2From = 0,
 ) {
   const p = validateProfile(profile);
   if (
@@ -1167,7 +1169,8 @@ export function createGame(
     !Number.isInteger(payTypeFrom) || payTypeFrom < 0 || payTypeFrom > MAX_AGE ||
     !Number.isInteger(switchPayFrom) || switchPayFrom < 0 || switchPayFrom > MAX_AGE ||
     !Number.isInteger(switchPayAgeFrom) || switchPayAgeFrom < 0 || switchPayAgeFrom > MAX_AGE ||
-    !Number.isInteger(wageRealismFrom) || wageRealismFrom < 0 || wageRealismFrom > MAX_AGE
+    !Number.isInteger(wageRealismFrom) || wageRealismFrom < 0 || wageRealismFrom > MAX_AGE ||
+    !Number.isInteger(statsV2From) || statsV2From < 0 || statsV2From > MAX_AGE
   )
     fail();
   const cash = Math.max(p.savings, 0) - p.stocks,
@@ -1205,6 +1208,7 @@ export function createGame(
     switchPayFrom,
     switchPayAgeFrom,
     wageRealismFrom,
+    statsV2From,
     studyHours: 0,
     family: {
       partner: p.partner === "partner",
@@ -1588,7 +1592,7 @@ function venturePick(pool, g, recent, key = (x) => x) {
 function narrateVentureYear(g, outcome, money) {
   if (!["success", "steady", "setback"].includes(outcome?.kind)) return outcome;
   const businessLoss =
-    money.salary * 0.76 < money.businessOverhead + money.businessSetup;
+    (money.netSalary ?? money.salary * 0.76) < money.businessOverhead + money.businessSetup;
   const deficit =
     businessLoss ||
     money.operating < 0 ||
@@ -2463,8 +2467,63 @@ export function amortizeYear(balance, rate, years) {
   }
   return { balance, payment, interest, principal };
 }
+export function japanPensionTakeHome(gross) {
+  const g = Number.isFinite(gross) && gross > 0 ? gross : 0;
+  if (g === 0) return { gross: 0, net: 0, tax: 0, socialInsurance: 0, effectiveRate: 0 };
+  const deduction = g <= 330 ? 110 : g <= 410 ? g * 0.25 + 27.5 : g <= 770 ? g * 0.15 + 68.5 : g * 0.05 + 145.5;
+  const socialInsurance = Math.min(g * 0.09, 105);
+  const taxable = Math.max(0, g - deduction - socialInsurance - 48);
+  const brackets = [
+    [195, 0.05, 0],
+    [330, 0.1, 9.75],
+    [695, 0.2, 42.75],
+    [900, 0.23, 63.6],
+    [1800, 0.33, 153.6],
+    [4000, 0.4, 279.6],
+    [Infinity, 0.45, 479.6],
+  ];
+  const [, rate, deduct] = brackets.find(([cap]) => taxable <= cap);
+  const incomeTax = Math.max(0, taxable * rate - deduct) * 1.021;
+  const residentTax = Math.max(0, g - deduction - socialInsurance - 43) * 0.1;
+  const tax = incomeTax + residentTax;
+  const net = Math.max(0, g - tax - socialInsurance);
+  return { gross: g, net, tax, socialInsurance, effectiveRate: net / g };
+}
+// 厚労省 令和6年簡易生命表（各歳別死亡率 q_x の主要年齢アンカー）。
+const MHLW_2024_QX_MALE = Object.freeze([
+  [20, 0.00046], [30, 0.00057], [40, 0.00091], [50, 0.00221],
+  [60, 0.00530], [70, 0.01300], [80, 0.03630], [90, 0.135], [100, 0.36],
+]);
+const MHLW_2024_QX_FEMALE = Object.freeze([
+  [20, 0.00022], [30, 0.00029], [40, 0.00049], [50, 0.00116],
+  [60, 0.00260], [70, 0.00638], [80, 0.01930], [90, 0.088], [100, 0.28],
+]);
+function interpolateMortality(age, table) {
+  if (age <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    const [a0, q0] = table[i - 1], [a1, q1] = table[i];
+    if (age <= a1) {
+      const t = (age - a0) / (a1 - a0);
+      return Math.exp(Math.log(q0) + t * (Math.log(q1) - Math.log(q0)));
+    }
+  }
+  return table.at(-1)[1];
+}
 export function deathChance(g) {
   if (g.age + 1 >= MAX_AGE) return 1;
+  if (statsV2(g)) {
+    const gender = g.profile?.gender;
+    const base = gender === "man"
+      ? interpolateMortality(g.age, MHLW_2024_QX_MALE)
+      : gender === "woman"
+        ? interpolateMortality(g.age, MHLW_2024_QX_FEMALE)
+        : (interpolateMortality(g.age, MHLW_2024_QX_MALE) + interpolateMortality(g.age, MHLW_2024_QX_FEMALE)) / 2;
+    return clamp(
+      (base * clamp(1 + (55 - g.health) / 140, 0.65, 1.8)) / (1 + technologyAt(g) * 0.06),
+      0.00015,
+      0.6,
+    );
+  }
   return clamp(
     (0.0005 *
       Math.exp(Math.max(0, g.age - 35) / 10) *
@@ -3842,11 +3901,13 @@ export function advance(g, rawDecision) {
     familyChange.family.childAges.push(0);
     if (!familyMoney(g)) familyChange.cost += 36;
   }
+  const useStatsV2 = statsV2(g);
   if (incident?.effects.layoff) {
     // No pay while looking for work; severance and benefits arrive as cash,
     // and the next job starts from the previous pay rather than from zero.
     incident.effects.salaryFactor = 0;
-    incident.effects.extraCost = -Math.round(g.salary * 0.76 * 0.6);
+    const layoffNet = useStatsV2 ? japanTakeHomeEstimate(g.salary).net : g.salary * 0.76;
+    incident.effects.extraCost = -Math.round(layoffNet * 0.6);
     employer = {
       kind: "seeking",
       id: "seeking",
@@ -3963,13 +4024,17 @@ export function advance(g, rawDecision) {
   if (
     realism &&
     !(realisticWages && isSwitchTurn) &&
-    g.age < 50 &&
     employer.kind !== "venture" &&
     employer.kind !== "seeking" &&
     employer.role !== "independent" &&
     employer.companyType !== "self"
-  )
-    growth += 0.012;
+  ) {
+    if (useStatsV2) {
+      growth += g.age < 30 ? 0.016 : g.age < 40 ? 0.012 : g.age < 50 ? 0.008 : 0;
+    } else if (g.age < 50) {
+      growth += 0.012;
+    }
+  }
   // Before switchPayFrom, with realistic pay a move averages about +1%.
   if (choice === "switch" && !switchPay(g))
     growth += realism
@@ -4019,8 +4084,8 @@ export function advance(g, rawDecision) {
     choice !== "startup" &&
     ["large", "public"].includes(employer.companyType) &&
     ["manager", "director"].includes(g.position?.rank) &&
-    randomAt(g.seed, i, 291) < 0.45;
-  const postOffFactor = postOff ? 0.84 : 1;
+    randomAt(g.seed, i, 291) < (useStatsV2 ? 0.48 : 0.45);
+  const postOffFactor = postOff ? (useStatsV2 ? 0.82 : 0.84) : 1;
   const sameRoleSwitch = choice === "switch" && typeof decision === "object" && employer.role === g.employer.role;
   const foreignMoveBand = choice === "switch" && typeof decision === "object"
     ? realisticWages
@@ -4119,28 +4184,48 @@ export function advance(g, rawDecision) {
   // Apply reduced hours only to this year's paid salary, after calculating
   // ordinary full-time growth/cuts. Retain that basis for consecutive years.
   const reducedHours = familyMoney(g) && world && choice === "careLeave" && !mentalLeave;
+  const bonusUp =
+    useStatsV2 &&
+    !retired &&
+    !mentalLeave &&
+    !reducedHours &&
+    !venture &&
+    choice !== "switch" &&
+    outcome?.kind === "success" &&
+    calculatedSalary < salaryCeiling(g, employer) &&
+    (world?.company.id === "growing" || world?.economy.id === "expansion");
   const bonusCut =
     realisticWages &&
     !retired &&
     !mentalLeave &&
     !reducedHours &&
     !venture &&
+    !bonusUp &&
     choice !== "switch" &&
     outcome?.kind === "setback" &&
     (world?.company.id === "pressure" ||
       world?.economy.id === "downturn" ||
       employer.companyType === "foreign" ||
       ["manager", "director"].includes(g.position?.rank));
-  const bonusCutFactor = bonusCut
-    ? employer.companyType === "foreign" || ["manager", "director"].includes(g.position?.rank)
-      ? 0.93
-      : 0.95
-    : 1;
-  const salary = mentalLeave ? 0 : calculatedSalary * (reducedHours ? 0.85 : bonusCutFactor);
+  const bonusFactor = bonusUp
+    ? ["foreign", "large"].includes(employer.companyType) || ["manager", "director"].includes(g.position?.rank)
+      ? 1.07
+      : 1.05
+    : bonusCut
+      ? employer.companyType === "foreign" || ["manager", "director"].includes(g.position?.rank)
+        ? useStatsV2 ? 0.92 : 0.93
+        : 0.95
+      : 1;
+  const bonusShift = bonusUp ? "up" : bonusCut ? "down" : null;
+  const salary = mentalLeave ? 0 : calculatedSalary * (reducedHours ? 0.85 : bonusFactor);
   const partnerIncome = partnerIncomeAt(g, incident);
-  const partnerTakeHome = partnerIncome * 0.76;
+  const partnerTakeHome = useStatsV2 ? japanTakeHomeEstimate(partnerIncome).net : partnerIncome * 0.76;
   const pension = g.age >= 65 ? p.pension : 0;
   const income = salary + pension + sicknessAllowance;
+  const netSalary = useStatsV2 ? japanTakeHomeEstimate(salary).net : salary * 0.76;
+  const netPension = useStatsV2
+    ? japanPensionTakeHome(pension).net
+    : (symmetricDrift(g) ? pension : income - salary) * 0.76;
   const businessSetup =
     choice === "startup" ? VENTURES[decision.venture].setup : 0;
   const businessOverhead = venture && !retired ? venture.overhead : 0;
@@ -4198,7 +4283,11 @@ export function advance(g, rawDecision) {
     // force asset sales or borrowing, or consume the six-month cash buffer.
     prepayment = Math.max(
       0,
-      Math.min(mortgage, cash - buffer, cash + (income - sicknessAllowance) * 0.76 + sicknessAllowance + partnerTakeHome - reserved - buffer),
+      Math.min(
+        mortgage,
+        cash - buffer,
+        cash + (useStatsV2 ? netSalary + netPension : (income - sicknessAllowance) * 0.76) + sicknessAllowance + partnerTakeHome - reserved - buffer,
+      ),
     );
     cash -= prepayment;
     mortgage -= prepayment;
@@ -4210,7 +4299,9 @@ export function advance(g, rawDecision) {
   if (mortgageYears > 1) mortgageYears -= 1;
   const housingCost =
     housing === "own" ? loanPayment + homeValue * 0.01 : rent * 12;
-  const disposable = (income - sicknessAllowance) * 0.76 + sicknessAllowance + partnerTakeHome,
+  const disposable = useStatsV2
+      ? netSalary + netPension + sicknessAllowance + partnerTakeHome
+      : (income - sicknessAllowance) * 0.76 + sicknessAllowance + partnerTakeHome,
     bonus = choice === "explore" ? (randomAt(g.seed, i, 1) - 0.5) * 30 : 0;
   // From spendFrom spending follows take-home pay: each year it moves 30% of
   // the way toward half of the rise in take-home above the start, after any
@@ -4221,8 +4312,11 @@ export function advance(g, rawDecision) {
   if (lifestyleSpending(g)) {
     const short = familyChange.family.childAges.some((age) => age < 22) ||
       g.debt > 0 || g.cash < (g.livingCost + lifestyle) * 6;
+    const baseNet = useStatsV2
+      ? japanTakeHomeEstimate(p.income).net + japanTakeHomeEstimate(p.partnerIncome ?? 0).net
+      : (p.income + (p.partnerIncome ?? 0)) * 0.76;
     const target = short ? 0 : 0.5 * Math.max(0, disposable -
-      (p.income + (p.partnerIncome ?? 0)) * 0.76 - Math.max(0, livingCost - p.monthlyCost) * 12) / 12;
+      baseNet - Math.max(0, livingCost - p.monthlyCost) * 12) / 12;
     lifestyle += (target - lifestyle) * 0.3;
     if (choice === "recover") lifestyle *= 0.5;
   }
@@ -4259,6 +4353,7 @@ export function advance(g, rawDecision) {
   if (employer.kind === "venture" && world)
     outcome = narrateVentureYear(g, outcome, {
       salary,
+      ...(useStatsV2 ? { netSalary } : {}),
       businessOverhead,
       businessSetup,
       operating: disposable - expenses + bonus,
@@ -4361,7 +4456,7 @@ export function advance(g, rawDecision) {
     income,
     salary,
     ...(reducedHours && salary > 0 ? { careSalary: calculatedSalary } : {}),
-    ...(bonusCut && salary > 0 ? { baseSalary: calculatedSalary, bonusCut: true } : {}),
+    ...(bonusShift && salary > 0 ? { baseSalary: calculatedSalary, bonusShift, ...(bonusCut ? { bonusCut: true } : {}) } : {}),
     ...(familyMoney(g) ? { partnerIncome } : {}),
     ...(mentalLeave ? { leaveSalary } : {}),
     savings,
@@ -4409,9 +4504,9 @@ export function advance(g, rawDecision) {
     // Signed cash flows, in the same unrounded 万円 as the simulation. Market
     // gains stay in investmentGain/propertyGain and do not enter cash flow.
     budget: {
-      income: salary * 0.76,
+      income: netSalary,
       ...(familyMoney(g) ? { partnerIncome: partnerTakeHome } : {}),
-      pension: (symmetricDrift(g) ? pension : income - salary) * 0.76,
+      pension: netPension,
       ...(symmetricDrift(g) ? { sicknessAllowance } : {}),
       living: -(expenses - housingCost - cost - lifestyleCost),
       ...(lifestyleSpending(g) ? { lifestyle: -lifestyleCost } : {}),
@@ -4512,6 +4607,7 @@ export function replay(
   switchPayFrom = 0,
   switchPayAgeFrom = 0,
   wageRealismFrom = 0,
+  statsV2From = 0,
 ) {
   if (
     !Array.isArray(decisions) ||
@@ -4553,6 +4649,7 @@ export function replay(
     switchPayFrom,
     switchPayAgeFrom,
     wageRealismFrom,
+    statsV2From,
   );
   for (let i = 0; i < decisions.length; i++) {
     if (g.ended) {
@@ -4619,6 +4716,7 @@ export function compareWorlds(g) {
       g.switchPayFrom,
       g.switchPayAgeFrom,
       g.wageRealismFrom,
+      g.statsV2From,
     ),
   );
 }
@@ -4680,7 +4778,8 @@ export function encodeSave(g) {
     !Number.isInteger(g.payTypeFrom) || g.payTypeFrom < 0 || g.payTypeFrom > MAX_AGE ||
     !Number.isInteger(g.switchPayFrom) || g.switchPayFrom < 0 || g.switchPayFrom > MAX_AGE ||
     !Number.isInteger(g.switchPayAgeFrom) || g.switchPayAgeFrom < 0 || g.switchPayAgeFrom > MAX_AGE ||
-    !Number.isInteger(g.wageRealismFrom) || g.wageRealismFrom < 0 || g.wageRealismFrom > MAX_AGE
+    !Number.isInteger(g.wageRealismFrom) || g.wageRealismFrom < 0 || g.wageRealismFrom > MAX_AGE ||
+    !Number.isInteger(g.statsV2From) || g.statsV2From < 0 || g.statsV2From > MAX_AGE
   )
     fail();
   const value = JSON.stringify({
@@ -4711,6 +4810,7 @@ export function encodeSave(g) {
     switchPayFrom: g.switchPayFrom,
     switchPayAgeFrom: g.switchPayAgeFrom,
     wageRealismFrom: g.wageRealismFrom,
+    statsV2From: g.statsV2From,
     profile: g.profile,
     scenario: g.scenario,
     era: g.era ?? "standard",
@@ -4807,6 +4907,8 @@ export function decodeSave(value) {
       : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
     Object.hasOwn(d, "wageRealismFrom") ? d.wageRealismFrom
       : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
+    Object.hasOwn(d, "statsV2From") ? d.statsV2From
+      : d.decisions?.length + (d.scenes?.[String(d.decisions?.length)] ? 1 : 0),
   );
   if (Object.hasOwn(d, "directionBlocks"))
     game.directionBlocks = validateDirectionBlocks(d.directionBlocks, game.decisions.length);
@@ -4858,7 +4960,7 @@ function branchState(g, step, includeScene = false) {
     g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom, g.careerEndFrom,
     g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom, g.reemploymentPayFrom,
     g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom,
-    g.directionBlocks?.filter(([, end]) => end <= step), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom);
+    g.directionBlocks?.filter(([, end]) => end <= step), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom, g.statsV2From);
 }
 
 export function rewindTo(g, step) {

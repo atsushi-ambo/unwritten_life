@@ -896,7 +896,7 @@ export function lifeChartSeries(game) {
   };
 }
 
-// National Tax Agency (国税庁) 令和5年分 民間給与実態統計調査 (published 2024):
+// National Tax Agency (国税庁) 令和6年分 民間給与実態統計調査 (published 2025):
 // 1-year salaried worker annual salary bands & approximate top-share thresholds.
 const NTA_SALARY_BANDS = Object.freeze([
   { min: 2000, band: "2,000万円超", topPercentLabel: "上位約0.6%帯", tier: "legend" },
@@ -907,7 +907,7 @@ const NTA_SALARY_BANDS = Object.freeze([
   { min: 700, band: "700〜800万円帯", topPercentLabel: "上位約16%帯", tier: "upper" },
   { min: 600, band: "600〜700万円帯", topPercentLabel: "上位約23%帯", tier: "mid-high" },
   { min: 500, band: "500〜600万円帯", topPercentLabel: "上位約34%帯", tier: "mid" },
-  { min: 400, band: "400〜500万円帯", topPercentLabel: "上位約50%帯（平均460万円前後）", tier: "mid" },
+  { min: 400, band: "400〜500万円帯", topPercentLabel: "上位約50%帯（平均478万円前後）", tier: "mid" },
   { min: 300, band: "300〜400万円帯", topPercentLabel: "中央値付近（300〜400万円帯）", tier: "base" },
 ]);
 
@@ -918,7 +918,7 @@ export function japanIncomeBracket(income) {
       band: "収入なし・休養中",
       topPercentLabel: "給与収入なし",
       tier: "none",
-      source: "国税庁「令和5年分 民間給与実態統計調査」",
+      source: "国税庁「令和6年分 民間給与実態統計調査」",
     };
   }
   const found = NTA_SALARY_BANDS.find((b) => value >= b.min) ?? {
@@ -928,8 +928,50 @@ export function japanIncomeBracket(income) {
   };
   return {
     ...found,
-    source: "国税庁「令和5年分 民間給与実態統計調査」",
+    source: "国税庁「令和6年分 民間給与実態統計調査」",
   };
+}
+
+// 国税庁「令和6年分 民間給与実態統計調査」年齢階層別平均給与（万円）
+const NTA_R6_AGE_AVG_SALARY = Object.freeze([
+  { maxAge: 24, label: "20〜24歳", all: 277, male: 295, female: 258 },
+  { maxAge: 29, label: "25〜29歳", all: 407, male: 438, female: 370 },
+  { maxAge: 34, label: "30〜34歳", all: 449, male: 512, female: 362 },
+  { maxAge: 39, label: "35〜39歳", all: 482, male: 574, female: 351 },
+  { maxAge: 44, label: "40〜44歳", all: 516, male: 630, female: 359 },
+  { maxAge: 49, label: "45〜49歳", all: 540, male: 663, female: 369 },
+  { maxAge: 54, label: "50〜54歳", all: 559, male: 709, female: 363 },
+  { maxAge: 59, label: "55〜59歳", all: 569, male: 735, female: 360 },
+  { maxAge: 64, label: "60〜64歳", all: 445, male: 573, female: 278 },
+  { maxAge: 120, label: "65歳以上", all: 340, male: 420, female: 240 },
+]);
+// J-FLEC（金融経済教育推進機構）2024年 家計の金融行動に関する世論調査（万円）
+const JFLEC_2024_ASSETS = Object.freeze([
+  { maxAge: 29, label: "20代", soloMedian: 15, soloMean: 161, familyMedian: 84, familyMean: 382 },
+  { maxAge: 39, label: "30代", soloMedian: 90, soloMean: 459, familyMedian: 180, familyMean: 677 },
+  { maxAge: 49, label: "40代", soloMedian: 85, soloMean: 883, familyMedian: 250, familyMean: 944 },
+  { maxAge: 59, label: "50代", soloMedian: 30, soloMean: 1087, familyMedian: 250, familyMean: 1168 },
+  { maxAge: 69, label: "60代", soloMedian: 350, soloMean: 1679, familyMedian: 650, familyMean: 2033 },
+  { maxAge: 120, label: "70代以上", soloMedian: 475, soloMean: 1634, familyMedian: 800, familyMean: 1923 },
+]);
+export function japanAgeBenchmarks(age, gender = "undisclosed", hasFamily = false) {
+  const safeAge = Number.isFinite(age) ? age : 30;
+  const sal = NTA_R6_AGE_AVG_SALARY.find((r) => safeAge <= r.maxAge) ?? NTA_R6_AGE_AVG_SALARY.at(-1);
+  const ast = JFLEC_2024_ASSETS.find((r) => safeAge <= r.maxAge) ?? JFLEC_2024_ASSETS.at(-1);
+  const avgIncome = gender === "man" ? sal.male : gender === "woman" ? sal.female : sal.all;
+  return {
+    ageLabel: sal.label,
+    avgIncome,
+    avgIncomeAll: sal.all,
+    assetDecadeLabel: `${ast.label}${hasFamily ? "二人以上" : "単身"}`,
+    medianAssets: hasFamily ? ast.familyMedian : ast.soloMedian,
+    meanAssets: hasFamily ? ast.familyMean : ast.soloMean,
+    koseiMonthly: 14.6,
+    kokuminMonthly: 5.8,
+  };
+}
+export function japanAverageIncomeCurve(ages, gender = "undisclosed") {
+  return (Array.isArray(ages) ? ages : []).map((age) => japanAgeBenchmarks(age, gender).avgIncome);
 }
 
 // Purely derived from game state & history (presentation-only, save-compatible).

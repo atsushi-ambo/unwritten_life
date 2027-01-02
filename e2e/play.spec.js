@@ -3,7 +3,7 @@ async function openMenu(page) {
 }
 
 import { test, expect } from "@playwright/test";
-import { applyScene, choiceForecast, createGame, advance, pendingCareerOffer, profileInputForLevel, recordCareerReflection, encodeSave, decodeSave } from "../public/engine.js";
+import { applyScene, choiceForecast, createGame, advance, pendingCareerOffer, profileInputForLevel, recordCareerReflection, encodeSave, decodeSave, japanTakeHomeEstimate } from "../public/engine.js";
 
 import { fourReply } from "../test/fixtures/ai-replies.js";
 import { storyRequest } from "../public/story.js";
@@ -88,7 +88,7 @@ test("partner income is a separate household budget line at 320px", async ({ pag
   await year.locator(".timeline-details > summary").click();
   const budget = year.locator(".budget-window");
   const row = budget.locator(".budget-list > div").filter({ hasText: "パートナー収入（手取り）" });
-  await expect(row.locator("dd")).toHaveText("+152");
+  await expect(row.locator("dd")).toHaveText(`+${Math.round(japanTakeHomeEstimate(200).net)}`);
   await expect(page.locator("#hud-income")).toHaveText(`約${Math.round(game.income / 10) * 10}万円`);
   await expectFits(page);
 });

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import {
   createGame, advance, advanceDirection, encodeSave, decodeSave, replay,
   compareWorlds, MAX_AGE, validateProfile, optionalProfileInputs, profileInputForLevel,
-  incidentAt, incidentRates, onMentalLeave, availableChoices, partnerIncomeAt,
+  incidentAt, incidentRates, onMentalLeave, availableChoices, partnerIncomeAt, japanTakeHomeEstimate,
 } from "../public/engine.js";
 import { storyRequest } from "../public/story.js";
 import { careerRecord, careerRecordText } from "../public/careers.js";
@@ -21,7 +21,7 @@ const replayGame = (g, length = g.decisions.length) => replay(
   g.prepayFrom, g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom,
   g.careerEndFrom, g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom,
   g.reemploymentPayFrom, g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom,
-  g.directionBlocks?.filter(([, end]) => end <= length), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom,
+  g.directionBlocks?.filter(([, end]) => end <= length), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom, g.statsV2From,
 );
 
 test("consecutive family-first years pay 85% of full-time pay; normal hours restore the entire evolving basis", () => {
@@ -122,8 +122,9 @@ test("partner earnings enter household cash after tax, separately from salary, r
     const zero = advance(quiet(extra), action), h = next.history[0];
     assert.equal(next.salary, zero.salary);
     assert.equal(next.income, zero.income);
-    close(h.disposable - zero.history[0].disposable, 152);
-    close(h.budget.partnerIncome, 152);
+    const partnerNet = japanTakeHomeEstimate(200).net;
+    close(h.disposable - zero.history[0].disposable, partnerNet);
+    close(h.budget.partnerIncome, partnerNet);
     close(Object.entries(h.budget).filter(([k]) => k !== "net").reduce((sum, [, n]) => sum + n, 0), h.budget.net);
     assert.deepEqual(careerRecord(next), careerRecord(zero));
     assert.equal(careerRecordText(next).match(/年収 .*? \/ 純資産/)[0], careerRecordText(zero).match(/年収 .*? \/ 純資産/)[0]);
@@ -131,7 +132,7 @@ test("partner earnings enter household cash after tax, separately from salary, r
     const context = storyRequest(next).context;
     assert.equal(context.householdIncome.enteredPartnerGross, 200);
     assert.equal(context.householdIncome.partnerGross, 200);
-    assert.equal(context.householdIncome.partnerTakeHome, 152);
+    assert.equal(context.householdIncome.partnerTakeHome, partnerNet);
     assert.match(context.householdIncome.note, /職業・年齢・勤務先/);
   }
   assert.equal(advance(quiet({ partner: "solo", partnerIncome: 200 }), "rest").history[0].budget.partnerIncome, 0);
@@ -144,7 +145,7 @@ test("partner job loss suspends earnings for two years then restores the entered
     if (incidentAt(g, "rest")?.id !== "partnerJobLoss") continue;
     const lost = advance(g, "rest"), next = advance({ ...lost, incidentFrom: MAX_AGE }, "rest");
     const returned = advance(next, "rest");
-    assert.deepEqual([lost, next, returned].map((x) => x.history.at(-1).budget.partnerIncome), [0, 0, 152]);
+    assert.deepEqual([lost, next, returned].map((x) => x.history.at(-1).budget.partnerIncome), [0, 0, japanTakeHomeEstimate(200).net]);
     assert.ok(!Object.hasOwn(incidentRates(lost, "rest"), "partnerJobLoss"));
     assert.deepEqual(decodeSave(encodeSave(lost)), lost);
     const continued = advance(decodeSave(encodeSave(lost)), "rest");

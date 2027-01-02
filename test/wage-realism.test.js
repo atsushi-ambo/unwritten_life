@@ -80,7 +80,7 @@ test("age-55 post-off applies only to domestic large/public managers and directo
       triggered++;
       const legacy = advance({ ...g, wageRealismFrom: MAX_AGE }, "rest");
       const ratio = next.salary / legacy.salary;
-      if (ratio > 0.86 || ratio < 0.82) dropOk = false;
+      if (ratio > 0.84 || ratio < 0.8) dropOk = false;
     }
     // Exempt: specialist, foreign, self-employed.
     for (const exempt of [

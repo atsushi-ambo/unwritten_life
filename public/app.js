@@ -17,6 +17,7 @@ import {
   careerSnapshotOdds,
   compareEmployerTraits,
   japanTakeHomeEstimate,
+  japanPensionTakeHome,
   branchReview,
   rewindTo,
   displayIntention,
@@ -66,6 +67,8 @@ import {
   careerTitle,
   characterVoiceLine,
   japanIncomeBracket,
+  japanAgeBenchmarks,
+  japanAverageIncomeCurve,
   randomJapaneseProfile,
   shareCardContent,
   wrapCardText,
@@ -557,8 +560,12 @@ function renderLifeChart(state) {
     const gy = padT + (plotH * k) / 3;
     svg.append(svgEl("line", { x1: padL, y1: gy, x2: w - padR, y2: gy, stroke: "#dcded2", "stroke-dasharray": "3 3" }));
   }
+  const benchmarkCurve = typeof japanAverageIncomeCurve === "function"
+    ? japanAverageIncomeCurve(s.points.map((p) => p.age), state.profile?.gender)
+    : [];
+  const incomeCeiling = Math.max(100, s.maxIncome, ...benchmarkCurve);
   const xAt = (idx) => padL + (plotW * idx) / (s.points.length - 1);
-  const yInc = (v) => padT + plotH - (Math.max(0, v) / Math.max(100, s.maxIncome)) * plotH;
+  const yInc = (v) => padT + plotH - (Math.max(0, v) / incomeCeiling) * plotH;
   const savLo = Math.min(0, s.minSavings), savHi = Math.max(100, s.maxSavings, savLo + 100);
   const ySav = (v) => padT + plotH - ((v - savLo) / (savHi - savLo)) * plotH;
   // Net worth area + line (terracotta)
@@ -571,6 +578,17 @@ function renderLifeChart(state) {
     }),
     svgEl("polyline", { points: savPts.join(" "), fill: "none", stroke: "#bd6f4b", "stroke-width": 2.5 }),
   );
+  // National average salary benchmark line (NTA Reiwa 6)
+  if (benchmarkCurve.length === s.points.length) {
+    const bmPts = benchmarkCurve.map((v, i) => `${xAt(i).toFixed(1)},${yInc(v).toFixed(1)}`);
+    svg.append(svgEl("polyline", {
+      points: bmPts.join(" "),
+      fill: "none",
+      stroke: "#7d8c82",
+      "stroke-width": 1.5,
+      "stroke-dasharray": "4 3",
+    }));
+  }
   // Income line (forest green)
   const incPts = s.points.map((p, i) => `${xAt(i).toFixed(1)},${yInc(p.income).toFixed(1)}`);
   svg.append(svgEl("polyline", { points: incPts.join(" "), fill: "none", stroke: "#2e6f4e", "stroke-width": 2.5 }));
@@ -603,6 +621,7 @@ function renderLifeChart(state) {
   legend.append(
     node("span", "━ 年収", "legend-income"),
     node("span", "━ 純資産", "legend-savings"),
+    ...(benchmarkCurve.length ? [node("span", "┄ 同世代平均（国税庁R6）", "legend-benchmark")] : []),
     node("span", "■ 転機（昇進・転職・起業・休職等）", "legend-event"),
   );
   box.append(svg, legend);
@@ -1609,6 +1628,7 @@ function renderGame() {
         game.switchPayFrom,
         game.switchPayAgeFrom,
         game.wageRealismFrom,
+        game.statsV2From,
       );
       showGame(true);
     });
@@ -1808,8 +1828,17 @@ function renderStatsPanel(state, previous) {
   const breakdown = node("details", undefined, "money-breakdown");
   breakdown.open = moneyBreakdownOpen;
   breakdown.addEventListener("toggle", () => { moneyBreakdownOpen = breakdown.open; });
+  const pensionNow = state.age >= 65 ? (state.profile?.pension ?? 0) : 0;
+  const estSalary = typeof japanTakeHomeEstimate === "function" ? japanTakeHomeEstimate(state.salary ?? 0) : { net: 0, tax: 0, socialInsurance: 0 };
+  const estPension = typeof japanPensionTakeHome === "function" ? japanPensionTakeHome(pensionNow) : { net: pensionNow * 0.85, tax: 0, socialInsurance: pensionNow * 0.15 };
+  const totalNet = estSalary.net + estPension.net;
+  const totalTaxSocial = estSalary.tax + estSalary.socialInsurance + estPension.tax + estPension.socialInsurance;
   breakdown.append(
     node("summary", "お金の内訳"),
+    ...(totalNet > 0 || totalTaxSocial > 0 ? [
+      stat("今年の手取り目安", exactMoney(totalNet), "万円"),
+      stat("税・社会保険料", exactMoney(totalTaxSocial), "万円", "累進課税・社保・年金控除を反映"),
+    ] : []),
     stat("手元の現金", exactMoney(state.cash), "万円"),
     stat("株式・投信", exactMoney(state.investments), "万円"),
     stat(
@@ -2105,6 +2134,9 @@ function renderRpgStage(state) {
     else if (last.choice === "switch") ticker.append(node("span", "⇄転職", "rpg-tag is-info"));
     else if (last.incident?.id === "layoff") ticker.append(node("span", "⚠人員整理", "rpg-tag is-down"));
     else if (onLeave) ticker.append(node("span", "⚠休職中", "rpg-tag is-down"));
+    if (last.postOff) ticker.append(node("span", "⚠役職定年", "rpg-tag is-down"));
+    else if (last.bonusShift === "up") ticker.append(node("span", "★賞与増", "rpg-tag is-up"));
+    else if (last.bonusShift === "down") ticker.append(node("span", "▼賞与減", "rpg-tag is-down"));
     if (Math.abs(incDiff) >= 10)
       ticker.append(node("span", `年収 ${incDiff > 0 ? "+" : "−"}${nf.format(Math.abs(incDiff))}万`, `rpg-tag ${incDiff > 0 ? "is-up" : "is-down"}`));
     if (Math.abs(healthDiff) >= 3)
@@ -2166,14 +2198,29 @@ function renderCareerOddsPanel(state) {
   addRow(`転職(${s.label})`, `増${Math.round(s.up * 100)}% 減${Math.round(s.down * 100)}%`);
   if (state.income > 0) {
     const est = japanTakeHomeEstimate(state.income);
-    addRow("実効手取り目安", `約${nf.format(Math.round(est.net))}万 (${Math.round(est.effectiveRate * 100)}%)`);
+    const totalDeduction = Math.round(est.tax + est.socialInsurance);
+    addRow("実効手取り", `約${nf.format(Math.round(est.net))}万 (${Math.round(est.effectiveRate * 100)}%)`);
+    addRow("税・社保目安", `約${nf.format(totalDeduction)}万/年`);
     addRow("月額手取り目安", `約${est.monthlyNet.toFixed(1)}万円/月`);
     if (typeof japanIncomeBracket === "function") {
       const bracket = japanIncomeBracket(state.income);
       addRow("日本の給与帯", `${bracket.topPercentLabel}`, bracket.tier === "legend" || bracket.tier === "elite" || bracket.tier === "high" ? "is-good" : "");
     }
   }
-  details.append(list, node("p", "ゲームの仮定と公的統計（国税庁令和5年分・厚労省令和6年）・日本税制の目安です（家計計算は従来どおり76%）。", "field-note"));
+  if (typeof japanAgeBenchmarks === "function") {
+    const hasFamily = Boolean(state.family?.partner || (state.family?.childAges?.length ?? 0) > 0);
+    const bm = japanAgeBenchmarks(state.age, state.profile?.gender, hasFamily);
+    if (state.income > 0) {
+      const diffInc = Math.round(state.income - bm.avgIncome);
+      const sign = diffInc >= 0 ? "+" : "−";
+      addRow(`同世代平均比(${bm.ageLabel})`, `${sign}${nf.format(Math.abs(diffInc))}万 (平均${nf.format(bm.avgIncome)}万)`, diffInc >= 0 ? "is-good" : "");
+    }
+    const finAssets = Math.round((state.cash ?? 0) + (state.investments ?? 0));
+    const diffAst = finAssets - bm.medianAssets;
+    const astSign = diffAst >= 0 ? "+" : "−";
+    addRow(`金融資産比(${bm.assetDecadeLabel})`, `${astSign}${nf.format(Math.abs(diffAst))}万 (中央値${nf.format(bm.medianAssets)}万)`, diffAst >= 0 ? "is-good" : "");
+  }
+  details.append(list, node("p", "国税庁令和6年分・厚労省令和6年（賃金構造・雇用動向・労働安全衛生・簡易生命表）・J-FLEC2024年・日本の累進課税と社保を家計に反映しています。", "field-note"));
   return details;
 }
 let knownAchievementSeed = null;
@@ -2774,6 +2821,7 @@ $("undo-button").addEventListener("click", () => {
     game.switchPayFrom,
     game.switchPayAgeFrom,
     game.wageRealismFrom,
+    game.statsV2From,
   );
   const reached = new Set(careerMilestones(game).map((m) => m.id));
   game.reflections = Object.fromEntries(Object.entries(reflections).filter(([id]) => reached.has(id)));

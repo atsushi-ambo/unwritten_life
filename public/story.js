@@ -34,6 +34,8 @@ import {
   historySinceDecision,
   careerSceneMode,
   startupReadiness,
+  japanTakeHomeEstimate,
+  statsV2,
 } from "./engine.js";
 import { workContext, employerKey, WORK_MODELS, VENTURES } from "./careers.js";
 
@@ -118,6 +120,7 @@ export function storyRequest(
       income: Math.round(h.income), wealth: Math.round(h.savings), position: h.position ?? null,
       ...(h.postOff ? { postOff: true } : {}),
       ...(h.bonusCut ? { bonusCut: true } : {}),
+      ...(h.bonusShift ? { bonusShift: h.bonusShift } : {}),
     })),
     year: game.year,
     age: game.age,
@@ -236,7 +239,7 @@ export function storyRequest(
     householdIncome: {
       enteredPartnerGross: familyMoney(game) ? p.partnerIncome : 0,
       partnerGross: game.history.at(-1)?.partnerIncome ?? partnerIncomeAt(game),
-      partnerTakeHome: game.history.at(-1)?.budget.partnerIncome ?? partnerIncomeAt(game) * 0.76,
+      partnerTakeHome: game.history.at(-1)?.budget.partnerIncome ?? (statsV2(game) ? japanTakeHomeEstimate(partnerIncomeAt(game)).net : partnerIncomeAt(game) * 0.76),
       note: "入力されたパートナーの収入と記録済みの失職だけを使う。本人の年収とは別の家計収入。相手の職業・年齢・勤務先・昇給・復職の事情を作らない。",
       active: familyMoney(game),
     },
