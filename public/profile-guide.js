@@ -28,7 +28,10 @@ export function initProfileGuide({ document: doc = document, window: win = windo
     ["partner", "パートナー", '[name="partner"]', "advanced"],
     ["children", "子どもの人数", '[name="children"]', "advanced"],
     ["housing", "いまの住まい", "#housing", "advanced"],
+    ["homeValue", "不動産の評価額（万円）", '[name="homeValue"]', "advanced"],
+    ["mortgage", "住宅ローンの残高（万円）", '[name="mortgage"]', "advanced"],
     ["savings", "金融資産の合計（万円）", '[name="savings"]', "advanced"],
+    ["stocks", "うち株式・投信（万円）", '[name="stocks"]', "advanced"],
     ["goal", "試してみたいキャリア", '[name="careerGoal"]', "all"],
     ["tone", "物語の雰囲気", '[name="tone"]', "all"],
   ];
@@ -37,7 +40,7 @@ export function initProfileGuide({ document: doc = document, window: win = windo
   ] : [
     ["start", "まずは、いまの自分から。", ["age", "municipality", "region", "occupation", "company"], []],
     ["future", "これから、何を大切にしたい？", ["priority", "goal", "tone"], ["industry", "job-detail", "notes"]],
-    ...(level() === "advanced" ? [["life", "暮らしのことも、わかる範囲で。", ["household", "partner", "children", "housing"], ["income", "savings"]]] : []),
+    ...(level() === "advanced" ? [["life", "暮らしのことも、わかる範囲で。", ["household", "partner", "children", "housing", "homeValue", "mortgage"], ["income", "savings", "stocks"]]] : []),
   ];
   const included = (d) => d[3] === "all" || d[3] === level() || d[3] === "detail" && level() !== "quick";
   const visible = (d) => { const source = field(d[2]); return source && !source.disabled && !source.closest("[hidden]"); };
@@ -51,7 +54,9 @@ export function initProfileGuide({ document: doc = document, window: win = windo
     const extra = body.querySelector("[data-guide-extra]");
     if (extra) {
       const count = [...bindings.values()].filter((b) => extra.contains(b.wrapper) && !b.input.disabled && b.input.value.trim() !== "").length;
-      extra.querySelector("summary").textContent = `もう少し詳しく（任意${count ? `・入力済み ${count}項目` : ""}）`;
+      const summaryEl = extra.querySelector("summary");
+      const nextSummary = `もう少し詳しく（任意${count ? `・入力済み ${count}項目` : ""}）`;
+      if (summaryEl && summaryEl.textContent !== nextSummary) summaryEl.textContent = nextSummary;
     }
     const overview = body.querySelector("[data-guide-overview]");
     if (overview) overview.textContent = byId("quick-summary").textContent;
@@ -303,6 +308,18 @@ export function initProfileGuide({ document: doc = document, window: win = windo
   byId("guide-back").addEventListener("click", () => {if(body.querySelector("#guide-bulk-text"))render();else go(-1);});
   byId("guide-next").addEventListener("click", () => {
     if (step !== steps().at(-1)) { go(1); return; }
+    if (level() === "advanced") {
+      const savingsRaw = field('[name="savings"]')?.value?.trim() ?? "";
+      const stocksRaw = field('[name="stocks"]')?.value?.trim() ?? "";
+      const savingsVal = savingsRaw === "" ? 300 : Number(savingsRaw);
+      const stocksVal = stocksRaw === "" ? 0 : Number(stocksRaw);
+      if (Number.isFinite(stocksVal) && Number.isFinite(savingsVal) && stocksVal > Math.max(0, savingsVal)) {
+        const extra = body.querySelector("[data-guide-extra]");
+        if (extra) extra.open = true;
+        status.textContent = "株式・投信は金融資産の合計以下にしてください。";
+        return;
+      }
+    }
     if (!form.checkValidity()) {
       const invalid = definitions.find((d) => included(d) && visible(d) && field(d[2]) && !field(d[2]).disabled && !field(d[2]).checkValidity());
       if (invalid) { step = groups().find((g) => [...g[2], ...g[3]].includes(invalid[0]))[0]; render(); const input = bindings.get(invalid[0])?.input; if (input?.closest("details")) input.closest("details").open = true; status.textContent = "入力できる範囲を確認してください。"; return; }

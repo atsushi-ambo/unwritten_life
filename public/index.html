@@ -626,6 +626,20 @@
                 >
                 <label
                   ><span class="field-label"
+                    >金融資産の合計
+                    <small>預貯金・株式。借入超過ならマイナス</small></span
+                  ><span class="input-unit"
+                    ><input
+                      name="savings"
+                      type="number"
+                      min="-10000"
+                      max="100000"
+                      placeholder="未入力なら仮の300万円"
+                    /><span>万円</span></span
+                  ></label
+                >
+                <label
+                  ><span class="field-label"
                     >金融資産のうち株式・投信
                     <small>合計に含まれる内訳。二重加算しません</small></span
                   ><span class="input-unit"
@@ -684,19 +698,6 @@
                     <option value="rent">賃貸・家族の住まいなど</option>
                     <option value="own">持ち家</option>
                   </select></label
-                ><label
-                  ><span class="field-label"
-                    >金融資産の合計
-                    <small>預貯金・株式。借入超過ならマイナス</small></span
-                  ><span class="input-unit"
-                    ><input
-                      name="savings"
-                      type="number"
-                      min="-10000"
-                      max="100000"
-                      placeholder="未入力なら仮の300万円"
-                    /><span>万円</span></span
-                  ></label
                 >
               </div>
               <div id="home-fields" class="form-grid optional-grid" hidden>

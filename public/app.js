@@ -92,7 +92,14 @@ let profileLevel = "quick";
 const $ = (id) => document.getElementById(id),
   saveKey = "unwritten-life:v2",
   nf = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 });
-const money = (n) => nf.format(Math.round(n / 10) * 10);
+const money = (n) => {
+  const v = Math.round(n / 10) * 10;
+  return nf.format(v === 0 ? 0 : v);
+};
+const exactMoney = (n) => {
+  const v = Math.round(n);
+  return nf.format(v === 0 ? 0 : v);
+};
 const hosted = document.documentElement.dataset.edition === "mobile-cloud";
 let game = null,
   remember = false,
@@ -953,11 +960,13 @@ function renderRevealedStatus() {
   $("hud-year").textContent = `${state.year}年`;
   $("hud-age").textContent = `${state.age}歳`;
   for (const [id, key, caption] of [["hud-income", "income", "年金等を含む"], ["hud-savings", "savings", "借入を差し引いた額"]]) {
-    const delta = Math.round((state[key] - previous[key]) / 10) * 10;
+    const rawDelta = Math.round((state[key] - previous[key]) / 10) * 10;
+    const delta = rawDelta === 0 ? 0 : rawDelta;
     $(id).textContent = `約${money(state[key])}万円`;
     $(id).title = caption + (state.history.length
       ? `（${delta ? `${delta > 0 ? "+" : "−"}${nf.format(Math.abs(delta))}万円 / 前年比` : "前年とほぼ同じ"}）` : "");
   }
+  if (typeof renderStatsPanel === "function") renderStatsPanel(state, previous);
   if (typeof renderRpgStage === "function") renderRpgStage(state);
 }
 function timelineSentences(text = "") {
@@ -1462,17 +1471,7 @@ function renderGame() {
   $("event-card").hidden = revealing;
   $("choices").hidden = revealing;
   $("career-actions").hidden = revealing;
-  const complete = game.ended,
-    initial = createGame(game.profile, game.scenario, game.seed, ...Array(22).fill(0), game.era, 0),
-    previous = game.history.length > 1 ? game.history.at(-2) : initial;
-  const change = (key, monetary = false) => {
-    if (!game.history.length) return "";
-    const d = game[key] - previous[key],
-      n = monetary ? Math.round(d / 10) * 10 : Math.round(d);
-    return n === 0
-      ? "前年とほぼ同じ"
-      : `${n > 0 ? "+" : "−"}${nf.format(Math.abs(n))}${monetary ? "万円" : ""} / 前年比`;
-  };
+  const complete = game.ended;
   $("profile-caption").textContent = [
     residenceName(game),
     JOBS[game.employer.role].label,
@@ -1505,49 +1504,6 @@ function renderGame() {
     $("profile-caption").append(note);
   }
   $("world-badge").textContent = `AIの未来：${SCENARIOS[game.scenario].label} / 景気の背景：${ERAS[game.era ?? "standard"].label}`;
-  const breakdown = node("details", undefined, "money-breakdown");
-  breakdown.open = moneyBreakdownOpen;
-  breakdown.addEventListener("toggle", () => { moneyBreakdownOpen = breakdown.open; });
-  breakdown.append(
-    node("summary", "お金の内訳"),
-    stat("手元の現金", money(game.cash), "万円"),
-    stat("株式・投信", money(game.investments), "万円"),
-    stat(
-      "不動産 / 住宅ローン",
-      `${money(game.homeValue)} / ${money(game.mortgage)}`,
-      "万円",
-    ),
-    stat("その他の借入", money(game.debt), "万円"),
-  );
-  const oddsPanel = renderCareerOddsPanel(game);
-  const questPanel = typeof renderQuestPanel === "function" ? renderQuestPanel(game) : null;
-  $("stats").replaceChildren(
-    stat("仕事とAIのスキル", String(Math.round(game.skill)), "/100", change("skill"), game.skill),
-    stat(
-      "心と体のゆとり",
-      String(Math.round(game.health)),
-      "/100",
-      change("health"),
-      game.health,
-    ),
-    stat(
-      "人とのつながり",
-      String(Math.round(game.connection)),
-      "/100",
-      change("connection"),
-      game.connection,
-    ),
-    stat(
-      "暮らしの自由",
-      String(Math.round(game.freedom)),
-      "/100",
-      change("freedom"),
-      game.freedom,
-    ),
-    ...(questPanel ? [questPanel] : []),
-    oddsPanel,
-    breakdown,
-  );
   const worldPanel = $("world-context");
   worldPanel.replaceChildren();
   worldPanel.hidden = !worldEnabled(game);
@@ -1812,6 +1768,61 @@ function renderGame() {
     button.disabled = generating || revealing;
   persist();
   restoreTimelineReading(reading);
+}
+function renderStatsPanel(state, previous) {
+  const change = (key, monetary = false) => {
+    if (!state.history.length) return "";
+    const d = state[key] - previous[key],
+      raw = monetary ? Math.round(d / 10) * 10 : Math.round(d),
+      n = raw === 0 ? 0 : raw;
+    return n === 0
+      ? "前年とほぼ同じ"
+      : `${n > 0 ? "+" : "−"}${nf.format(Math.abs(n))}${monetary ? "万円" : ""} / 前年比`;
+  };
+  const breakdown = node("details", undefined, "money-breakdown");
+  breakdown.open = moneyBreakdownOpen;
+  breakdown.addEventListener("toggle", () => { moneyBreakdownOpen = breakdown.open; });
+  breakdown.append(
+    node("summary", "お金の内訳"),
+    stat("手元の現金", exactMoney(state.cash), "万円"),
+    stat("株式・投信", exactMoney(state.investments), "万円"),
+    stat(
+      "不動産 / 住宅ローン",
+      `${exactMoney(state.homeValue)} / ${exactMoney(state.mortgage)}`,
+      "万円",
+    ),
+    stat("その他の借入", exactMoney(state.debt), "万円"),
+    stat("純資産（合計）", exactMoney(state.savings), "万円", "現金＋株式＋不動産−ローン−借入"),
+  );
+  const oddsPanel = renderCareerOddsPanel(state);
+  const questPanel = typeof renderQuestPanel === "function" ? renderQuestPanel(state) : null;
+  $("stats").replaceChildren(
+    stat("仕事とAIのスキル", String(Math.round(state.skill)), "/100", change("skill"), state.skill),
+    stat(
+      "心と体のゆとり",
+      String(Math.round(state.health)),
+      "/100",
+      change("health"),
+      state.health,
+    ),
+    stat(
+      "人とのつながり",
+      String(Math.round(state.connection)),
+      "/100",
+      change("connection"),
+      state.connection,
+    ),
+    stat(
+      "暮らしの自由",
+      String(Math.round(state.freedom)),
+      "/100",
+      change("freedom"),
+      state.freedom,
+    ),
+    ...(questPanel ? [questPanel] : []),
+    oddsPanel,
+    breakdown,
+  );
 }
 function svgEl(tag, attrs = {}) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -2584,6 +2595,8 @@ $("profile-form").addEventListener("submit", (e) => {
   $("form-error").textContent = "";
   try {
     const p = readProfile();
+    if (p.stocks > Math.max(0, p.savings))
+      throw new Error("株式・投信は金融資産の合計以下にしてください。");
     game = createGame(
       p,
       p.scenario,
@@ -2773,10 +2786,18 @@ function updateProfileVisibility() {
 function updateBudget() {
   updateProfileVisibility();
   const values = readProfile();
-  $("quick-summary").textContent =
-    `${values.age}歳・${REGIONS[values.region].label}・${values.job === "other" ? "仕事は未指定（その他）" : JOBS[values.job].label}でスタート。年収${values.income}万円・資産${values.savings}万円など、年代と地域から決めたゲーム用の目安を使います。`;
-  $("budget-summary").textContent =
-    `このゲームの初期設定：年収 ${values.income}万円、金融資産 ${values.savings}万円（うち株式 ${values.stocks}万円）、生活費 ${values.monthlyCost}万円/月 ＋ ${values.housing === "own" ? "持ち家の維持・返済費" : "家賃 " + values.rent + "万円/月"}。未入力はゲーム用の仮値です。実際の資産を入力する必要はありません。`;
+  const fmt = (n) => Number(n).toLocaleString("ja-JP");
+  const netWorth =
+    values.savings + (values.housing === "own" ? values.homeValue - values.mortgage : 0);
+  const startLabel = `${values.age}歳・${REGIONS[values.region].label}・${values.job === "other" ? "仕事は未指定（その他）" : JOBS[values.job].label}でスタート。`;
+  $("quick-summary").textContent = profileLevel === "quick"
+    ? `${startLabel}年収${values.income}万円・資産${values.savings}万円など、年代と地域から決めたゲーム用の目安を使います。`
+    : values.housing === "own"
+      ? `${startLabel}年収${fmt(values.income)}万円・純資産${fmt(netWorth)}万円（金融資産${fmt(values.savings)}万＋不動産${fmt(values.homeValue)}万−ローン${fmt(values.mortgage)}万）。`
+      : `${startLabel}年収${fmt(values.income)}万円・金融資産${fmt(values.savings)}万円で開始します。`;
+  $("budget-summary").textContent = values.housing === "own"
+    ? `このゲームの初期設定：年収 ${values.income}万円、金融資産 ${values.savings}万円（うち株式 ${values.stocks}万円）＋ 不動産 ${values.homeValue}万円 − 住宅ローン ${values.mortgage}万円 ＝ 純資産 ${netWorth}万円、生活費 ${values.monthlyCost}万円/月 ＋ 持ち家の維持・返済費。未入力はゲーム用の仮値です。実際の資産を入力する必要はありません。`
+    : `このゲームの初期設定：年収 ${values.income}万円、金融資産 ${values.savings}万円（うち株式 ${values.stocks}万円）、生活費 ${values.monthlyCost}万円/月 ＋ 家賃 ${values.rent}万円/月。未入力はゲーム用の仮値です。実際の資産を入力する必要はありません。`;
 }
 for (const [id, occupation] of Object.entries(OCCUPATIONS)) {
   const option = node("option", occupation.label);

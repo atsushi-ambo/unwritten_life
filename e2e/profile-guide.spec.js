@@ -177,3 +177,31 @@ test("compact guide has one, two or three pages, shows voice intro only on step 
  await expect(page.locator('.guide-voice')).toHaveCount(0);
  await expect(page.locator('#guide-next')).toContainText('物語を始める');
 });
+
+test("advanced guide exposes homeValue and mortgage only when owning a home and starts with accurate net worth", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#guide-open").click();
+  await page.locator("#guide-mode").selectOption("advanced");
+  await page.locator("#guide-next").click();
+  await page.locator("#guide-next").click();
+  await expect(page.locator("#guide-progress")).toHaveText("3 / 3");
+  await expect(page.locator("#guide-input-homeValue")).toBeHidden();
+  await expect(page.locator("#guide-input-mortgage")).toBeHidden();
+  await page.locator("#guide-input-housing").selectOption("own");
+  await expect(page.locator("#guide-input-homeValue")).toBeVisible();
+  await expect(page.locator("#guide-input-mortgage")).toBeVisible();
+  await page.locator("#guide-input-homeValue").fill("4000");
+  await page.locator("#guide-input-mortgage").fill("2500");
+  await page.locator("[data-guide-extra] > summary").click();
+  await page.locator("#guide-input-savings").fill("500");
+  await expect(page.locator("[data-guide-overview]")).toContainText("純資産2,000万円");
+  await page.locator("#guide-input-housing").selectOption("rent");
+  await expect(page.locator("#guide-input-homeValue")).toBeHidden();
+  await expect(page.locator("#guide-input-mortgage")).toBeHidden();
+  await page.locator("#guide-input-housing").selectOption("own");
+  await page.locator("#guide-input-homeValue").fill("4000");
+  await page.locator("#guide-input-mortgage").fill("2500");
+  await page.locator("#guide-next").click();
+  await expect(page.locator("#profile-guide")).toBeHidden();
+  await expect(page.locator("#hud-savings")).toHaveText("約2,000万円");
+});
