@@ -30,13 +30,16 @@ export function validateExtractedProfile(raw,text){
   const value=item.value;
   if(spec.min!==undefined){if(typeof value!=='number'||!Number.isFinite(value)||value<spec.min||value>spec.max||key==='children'&&!Number.isInteger(value)||key==='age'&&!Number.isInteger(value))throw Error('抽出した数値が入力範囲を超えています。');}
   else if(typeof value!=='string'||!value.trim()||value.length>(spec.maxLength??100)||spec.values&&!Object.hasOwn(spec.values,value))throw Error('抽出した項目を入力値に変換できませんでした。');
-  if(['income','savings'].includes(key)&&!/(?:万円|万|円)/u.test(item.evidence))throw Error('金額の単位を確認してください。');
+  if(['income','savings'].includes(key)&&!/(?:億円|億|万円|万|円)/u.test(item.evidence))throw Error('金額の単位を確認してください。');
   const proof=item.evidence.normalize('NFKC').replaceAll(',','');
   if(key==='age' && ![...proof.matchAll(/([0-9]+)歳/gu)].some(m=>Number(m[1])===value))throw Error('年齢の根拠を確認してください。');
   if(key==='children' && (!(new RegExp('(?<![0-9])'+String(value)+'人').test(proof) || value===0&&/いない|いません|なし|無し|ゼロ/u.test(proof))||/希望|欲しい|ほしい|予定/u.test(proof)))throw Error('現在の子どもの人数を確認してください。');
   if(key==='savings'&&(!/貯金|預金|貯蓄|金融資産|資産/u.test(proof)||/借金|ローン|負債/u.test(proof)))throw Error('金融資産の根拠を確認してください。');
   if(['income','savings'].includes(key)){
-    const amounts=[...proof.matchAll(/([0-9]+(?:\.[0-9]+)?)\s*(億円|万円|万|円)/gu)].map(m=>Number(m[1])*(m[2]==='億円'?10000:m[2]==='円'?0.0001:1));
+    const amounts=[
+      ...[...proof.matchAll(/([0-9]+(?:\.[0-9]+)?)\s*億\s*([0-9]+(?:\.[0-9]+)?)\s*(?:万円|万)/gu)].map(m=>Number(m[1])*10000+Number(m[2])),
+      ...[...proof.matchAll(/([0-9]+(?:\.[0-9]+)?)\s*(億円|億|万円|万|円)/gu)].map(m=>Number(m[1])*(m[2]==='億円'||m[2]==='億'?10000:m[2]==='円'?0.0001:1)),
+    ];
     if(!amounts.some(n=>Math.abs(n-value)<0.000001)||key==='income'&&(!/年収|年俸/u.test(proof)||/月収|月給/u.test(proof)))throw Error('金額と単位の根拠を確認してください。');
   }
   if(typeof value==='string'&&!spec.values&&!item.evidence.includes(value))throw Error('原文にない内容は自動入力できません。');
