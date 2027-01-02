@@ -96,7 +96,7 @@ test("a direction calculates five years and starts one AI request before reveali
   assert.equal(h.context.game.decisions.length, 5);
   assert.equal(h.requests, 1);
   assert.equal(h.$("journey-years").children.length, 0);
-  assert.equal(h.timer.ms, 6000);
+  assert.equal(h.timer.ms, 300);
   for (let count = 1; count <= 5; count++) {
     h.year();
     assert.equal(h.$("journey-years").children.length, count);
@@ -116,10 +116,10 @@ test("pause, resume, Space, speed and skip use the real clock handlers without e
   const event = { code: "Space", target: { closest: () => null }, preventDefault() { this.prevented = true; } };
   h.context.document.handlers.keydown(event);
   assert.equal(event.prevented, true);
-  assert.equal(h.timer.ms, 6000);
+  assert.equal(h.timer.ms, 1600);
   h.$("timeline-speed").value = "2";
   h.$("timeline-speed").handlers.change();
-  assert.equal(h.timer.ms, 3000);
+  assert.equal(h.timer.ms, 800);
   assert.equal(h.stored.get("unwritten-life:timeline-speed"), "2");
   h.year();
   h.$("timeline-pause").handlers.click();
@@ -175,10 +175,12 @@ test("skipping an inline reflection persists the same empty record while leaving
 test("speed restores safely and storage refusal does not prevent play", () => {
   for (const options of [{ storedSpeed: "2" }, { storedSpeed: "bad" }, { storageDenied: true }]) {
     const h = harness(options); h.choose();
-    assert.equal(h.timer.ms, options.storedSpeed === "2" ? 3000 : 6000);
+    assert.equal(h.timer.ms, 300);
+    h.year();
+    assert.equal(h.timer.ms, options.storedSpeed === "2" ? 800 : 1600);
     h.$("timeline-speed").value = "2";
     h.$("timeline-speed").handlers.change();
-    assert.equal(h.timer.ms, 3000);
+    assert.equal(h.timer.ms, 800);
     h.$("journey-next").handlers.click();
     assert.equal(h.context.game.decisions.length, 5);
   }
@@ -416,23 +418,24 @@ test("annual cards name the layoff and the automatic hire in consecutive years",
 test("step button, faster speeds (4x/8x), and ArrowRight/KeyN advance years smoothly", () => {
   const h = harness();
   h.choose();
+  h.year();
   h.$("timeline-speed").value = "4";
   h.$("timeline-speed").handlers.change();
-  assert.equal(h.timer.ms, 1500);
+  assert.equal(h.timer.ms, 400);
   assert.equal(h.stored.get("unwritten-life:timeline-speed"), "4");
   h.$("timeline-speed").value = "8";
   h.$("timeline-speed").handlers.change();
-  assert.equal(h.timer.ms, 750);
+  assert.equal(h.timer.ms, 200);
   assert.equal(h.stored.get("unwritten-life:timeline-speed"), "8");
   h.$("timeline-step").handlers.click();
-  assert.equal(h.$("journey-years").children.length, 1);
-  assert.equal(h.$("timeline-progress").value, 1);
+  assert.equal(h.$("journey-years").children.length, 2);
+  assert.equal(h.$("timeline-progress").value, 2);
   const arrow = { code: "ArrowRight", target: { closest: () => null }, preventDefault() { this.prevented = true; } };
   h.context.document.handlers.keydown(arrow);
   assert.equal(arrow.prevented, true);
-  assert.equal(h.$("journey-years").children.length, 2);
+  assert.equal(h.$("journey-years").children.length, 3);
   const nextKey = { code: "KeyN", target: { closest: () => null }, preventDefault() { this.prevented = true; } };
   h.context.document.handlers.keydown(nextKey);
   assert.equal(nextKey.prevented, true);
-  assert.equal(h.$("journey-years").children.length, 3);
+  assert.equal(h.$("journey-years").children.length, 4);
 });

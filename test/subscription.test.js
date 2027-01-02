@@ -96,6 +96,35 @@ test("official subscription login is required before inference, stdin is data, i
   }
 });
 
+test("subscription auth check is cached within TTL and invalidated on generation failure", async () => {
+  let clock = 0, checks = 0, gens = 0, shouldFail = false;
+  const cli = makeSubscriptionCLI({
+    checkTtlMs: 60_000,
+    now: () => clock,
+    run: async (_exe, _args, options) => {
+      if (options.captureStatus) {
+        checks++;
+        return "Gemini Models\tWeekly Limit Remaining\t80%";
+      }
+      gens++;
+      if (shouldFail) throw new Error("CLI error");
+      return JSON.stringify({ status: "SUCCESS", num_turns: 1, response: '{"ok":true}', usage: { input_tokens: 1, output_tokens: 1 } });
+    },
+  });
+  await cli.generate({ provider: "agy-cli", model: "gemini-4-carbon-low", messages: [], schema: {} });
+  clock = 10_000;
+  await cli.generate({ provider: "agy-cli", model: "gemini-4-carbon-low", messages: [], schema: {} });
+  assert.equal(checks, 1);
+  assert.equal(gens, 2);
+  shouldFail = true;
+  await assert.rejects(cli.generate({ provider: "agy-cli", model: "gemini-4-carbon-low", messages: [], schema: {} }), /CLI error/);
+  shouldFail = false;
+  clock = 12_000;
+  await cli.generate({ provider: "agy-cli", model: "gemini-4-carbon-low", messages: [], schema: {} });
+  assert.equal(checks, 2);
+  assert.equal(gens, 4);
+});
+
 test("real child process transport bounds output and runtime, hides failures and preserves UTF-8", async () => {
   assert.equal(await runSubscriptionProcess(process.execPath, ["-e", 'process.stdin.resume();process.stdout.write("文章")'], { input: "data" }), "文章");
   await assert.rejects(runSubscriptionProcess(process.execPath, ["-e", 'process.stdout.write("x".repeat(2000))'], { maxBytes: 100 }), /容量/);

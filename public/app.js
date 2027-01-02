@@ -939,13 +939,16 @@ function renderRevealedStatus() {
     initial = createGame(game.profile, game.scenario, game.seed, ...Array(22).fill(0), game.era, 0),
     previous = state.history.at(-2) ?? initial;
   renderCareerMap($("career-map"), state);
-  if ($("live-life-chart") && typeof renderLifeChart === "function")
-    $("live-life-chart").replaceChildren(renderLifeChart(state));
-  if ($("live-achievements") && typeof renderAchievementsPanel === "function") {
-    const items = [];
-    if (typeof renderCareerReportCard === "function") items.push(renderCareerReportCard(state));
-    items.push(renderAchievementsPanel(state));
-    $("live-achievements").replaceChildren(...items);
+  const menuOpen = Boolean($("menu-dialog")?.open);
+  if (!timelineRevealing() || menuOpen) {
+    if ($("live-life-chart") && typeof renderLifeChart === "function")
+      $("live-life-chart").replaceChildren(renderLifeChart(state));
+    if ($("live-achievements") && typeof renderAchievementsPanel === "function") {
+      const items = [];
+      if (typeof renderCareerReportCard === "function") items.push(renderCareerReportCard(state));
+      items.push(renderAchievementsPanel(state));
+      $("live-achievements").replaceChildren(...items);
+    }
   }
   if (typeof checkNewAchievements === "function") checkNewAchievements(state);
   $("chapter-label").textContent = state.ended
@@ -1185,8 +1188,15 @@ function renderTimelineControls() {
       ? Math.max(0, timelineShown - (game.history.length - lastJourney.entries.length))
       : lastJourney.entries.length;
   }
+  const aiNote = revealing
+    ? generating
+      ? " · ⏳ 次の場面をAIが作成中…"
+      : typeof eventFor === "function" && eventFor(game)?.generated
+        ? " · ✓ 次の4択の準備OK"
+        : ""
+    : "";
   $("timeline-status").textContent = revealing
-    ? `${timelineShown > game.history.length - lastJourney.entries.length ? `${game.history[timelineShown - 1].year}年まで表示 · ` : ""}${timelineShown - (game.history.length - lastJourney.entries.length)} / ${lastJourney.entries.length}年${timelinePaused ? " · 一時停止中" : " · 時間が進んでいます…"}`
+    ? `${timelineShown > game.history.length - lastJourney.entries.length ? `${game.history[timelineShown - 1].year}年まで表示 · ` : ""}${timelineShown - (game.history.length - lastJourney.entries.length)} / ${lastJourney.entries.length}年${timelinePaused ? " · 一時停止中" : " · 時間が進んでいます…"}${aiNote}`
     : lastJourney?.stopReason || `ここまでの歩みを踏まえて、${directionSpan(game)}の方針を選ぼう。`;
   if ($("timeline-live-strip")) {
     $("timeline-live-strip").hidden = !revealing;
@@ -1259,10 +1269,14 @@ function revealNextYear() {
   }
   restoreTimelineReading(reading);
 }
+const BASE_YEAR_MS = 1600, FIRST_YEAR_MS = 300;
 function scheduleYear() {
   clearTimeout(timelineTimer);
   if (timelinePaused || !timelineRevealing()) return;
-  timelineTimer = setTimeout(revealNextYear, 6000 / timelineSpeed);
+  const blockStart = game.directionBlocks?.at(-1)?.[0] ?? 0;
+  const stepMs = BASE_YEAR_MS / timelineSpeed;
+  const delay = timelineShown === blockStart ? Math.min(FIRST_YEAR_MS, stepMs) : stepMs;
+  timelineTimer = setTimeout(revealNextYear, delay);
 }
 function toggleTimelinePause() {
   if (!timelineRevealing()) return;
@@ -1603,13 +1617,24 @@ function renderGame() {
   } else if (!eventFor(game).generated) {
     card.append(node("p", `CHAPTER ${game.year} · ${game.age}歳`, "eyebrow"));
     if (generating) {
+      const waitTimer = node("p", "", "field-note event-ai-timing");
+      waitTimer.id = "event-ai-timing";
       card.append(
         node("h2", `${directionSpan(game)}を考えています…`),
         node(
           "p",
           "これまでの選択と結果、仕事・家計・家族の条件から、AIが場面と4つの選択肢をつくっています。",
         ),
+        waitTimer,
       );
+      if (aiState?.subscription || !aiState?.cloud)
+        card.append(
+          node(
+            "p",
+            "※ サブスクCLIやPC内AIは1回あたり10〜20秒ほどかかります（5年進行の裏で並列生成中）。より速く進めたい場合は「AIの接続」からAPI接続も選べます。",
+            "field-note",
+          ),
+        );
     } else {
       const ready = aiReady();
       card.append(
@@ -2354,10 +2379,16 @@ function renderAI() {
 function renderAITiming() {
   const el = $("ai-timing");
   const times = generationTimes.get(connectionKey(aiState)) ?? [];
-  el.hidden = !generating;
-  el.textContent = generating
+  const label = generating
     ? `経過${Math.floor((performance.now() - generationStarted) / 1000)}秒${times.length ? `（前回は約${Math.ceil(times.at(-1) / 1000)}秒）` : ""}`
     : "";
+  el.hidden = !generating;
+  el.textContent = label;
+  const cardTimer = $("event-ai-timing");
+  if (cardTimer) {
+    cardTimer.hidden = !generating;
+    cardTimer.textContent = label;
+  }
 }
 async function maybeGenerateScene() {
   const current = revision;
@@ -2563,7 +2594,10 @@ for (const [trigger, dialog] of [
   $(trigger).addEventListener("click", () => $(dialog).showModal());
 for (const id of ["compare-button", "career-compare-button", "game-import-save", "game-export-save", "game-delete-save"])
   $(id).addEventListener("click", () => $("menu-dialog").close(), { capture: true });
-$("menu-button").addEventListener("click", () => $("menu-dialog").showModal());
+$("menu-button").addEventListener("click", () => {
+  $("menu-dialog").showModal();
+  if (game) renderRevealedStatus();
+});
 // Safari does not focus a clicked button, so return focus to it explicitly.
 $("menu-dialog").addEventListener("close", () => $("menu-button").focus());
 document.addEventListener("keydown", (event) => {
@@ -2572,6 +2606,7 @@ document.addEventListener("keydown", (event) => {
       event.target.closest("input, textarea, select, [contenteditable]")) return;
   event.preventDefault();
   $("menu-dialog").showModal();
+  if (game) renderRevealedStatus();
 });
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog
