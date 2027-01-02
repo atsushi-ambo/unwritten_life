@@ -21,7 +21,7 @@ const boundaries = ["dynamicFrom", "worldFrom", "retirementFrom", "careLeaveSala
   "paceFrom", "reemploymentPayFrom", "driftFrom", "familyFrom", "growthFrom", "cycleFrom", "spendFrom", "oddsFrom", "lifeEventsFrom"];
 const replayGame = (g, length = g.decisions.length) => replay(g.profile, g.scenario, g.seed, g.decisions.slice(0, length),
   Object.fromEntries(Object.entries(g.scenes).filter(([step]) => Number(step) <= length)), false,
-  ...boundaries.map((key) => g[key]), g.directionBlocks?.filter(([, end]) => end <= length), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom);
+  ...boundaries.map((key) => g[key]), g.directionBlocks?.filter(([, end]) => end <= length), g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom, g.statsV2From);
 const hash = (g) => createHash("sha256").update(JSON.stringify(g.history)).digest("hex");
 
 test("each displayed work probability is the actual draw threshold and recorded chance, including raised-role moves", () => {

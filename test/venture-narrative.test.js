@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  createGame, advance, suggestedChoices, eventFor, encodeSave, decodeSave,
+  createGame, advance, suggestedChoices, eventFor, encodeSave, decodeSave, japanTakeHomeEstimate,
 } from "../public/engine.js";
 import { storyRequest } from "../public/story.js";
 
@@ -51,7 +51,7 @@ test("a profitable venture year keeps its traction story without a loss warning"
   let checked = 0;
   for (let seed = 1; seed <= 12; seed++)
     for (const h of ventureYears(ventureLife(seed))) {
-      if (lost(h) || h.salary * 0.76 < h.businessOverhead + h.businessSetup) continue;
+      if (lost(h) || japanTakeHomeEstimate(h.salary).net < h.businessOverhead + h.businessSetup) continue;
       checked++;
       assert.equal(h.outcome.deficit, false);
       assert.doesNotMatch(`${h.outcome.title}${h.outcome.body}`, /赤字|借入/u);

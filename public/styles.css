@@ -2917,6 +2917,7 @@ html[data-edition="mobile-cloud"] #ai-settings-button::before {
 }
 .legend-income { color: #2e6f4e; }
 .legend-savings { color: #bd6f4b; }
+.legend-benchmark { color: #6c7a72; }
 .legend-event { color: #3c6e8f; }
 
 /* Quick career starter presets on landing hero */

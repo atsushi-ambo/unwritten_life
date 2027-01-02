@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
-  createGame, advance, encodeSave, decodeSave, replay, compareWorlds, MAX_AGE, onMentalLeave,
+  createGame, advance, encodeSave, decodeSave, replay, compareWorlds, MAX_AGE, onMentalLeave, japanTakeHomeEstimate,
 } from "../public/engine.js";
 import { curveProfile } from "../scripts/simulate-pay-curve.mjs";
 import { measureSpending } from "../scripts/simulate-spending.mjs";
@@ -16,7 +16,7 @@ const replayGame = (g, length = g.decisions.length) => replay(
   false, g.dynamicFrom, g.worldFrom, g.retirementFrom, g.careLeaveSalaryFrom,
   g.prepayFrom, g.debtRepayFrom, g.salaryCapFrom, g.incidentFrom, g.careerPathFrom,
   g.careerEndFrom, g.payRealismFrom, g.lifeRealismFrom, g.offersFrom, g.paceFrom,
-  g.reemploymentPayFrom, g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom, undefined, g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom,
+  g.reemploymentPayFrom, g.driftFrom, g.familyFrom, g.growthFrom, g.cycleFrom, g.spendFrom, g.oddsFrom, g.lifeEventsFrom, undefined, g.era, g.payTypeFrom, g.switchPayFrom, g.switchPayAgeFrom, g.wageRealismFrom, g.statsV2From,
 );
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} vs ${b}`);
 // A single person whose take-home has risen well above the start, with savings.
@@ -25,7 +25,7 @@ const raised = (extra = {}) => ({ ...createGame(curveProfile("office", "30s"), "
 
 test("spending moves 30% toward half of the take-home rise and shows as its own budget line", () => {
   const g = raised(), next = advance(g, "rest"), h = next.history.at(-1);
-  const target = 0.5 * Math.max(0, h.disposable - g.profile.income * 0.76) / 12;
+  const target = 0.5 * Math.max(0, h.disposable - japanTakeHomeEstimate(g.profile.income).net) / 12;
   close(next.lifestyle, target * 0.3);
   const shock = 1 + (h.world?.shock?.costs ?? 0);
   close(h.budget.lifestyle, -next.lifestyle * 12 * shock);
