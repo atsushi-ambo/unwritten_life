@@ -11,26 +11,26 @@ export function initProfileGuide({ document: doc = document, window: win = windo
   const level = () => doc.querySelector('[data-profile-level][aria-pressed="true"]')?.dataset.profileLevel ?? "quick";
   const field = (selector) => doc.querySelector(selector);
   const definitions = [
-    ["age-band", "年代を教えてください。", "#quick-age-band", "quick"],
-    ["age", "いま、何歳ですか？", '[name="age"]', "detail"],
-    ["region-quick", "どんな地域で暮らしていますか？", "#quick-region", "quick"],
-    ["municipality", "どの街で暮らしていますか？", "#municipality", "detail", true],
-    ["region", "暮らしのエリアを選んでください。", "#region", "detail"],
-    ["job", "いまの仕事に近いものは？", "#quick-job", "quick"],
-    ["occupation", "どんな仕事・活動をしていますか？", "#occupation", "detail"],
-    ["company", "勤務先はどちらですか？", "#company-name", "detail", true],
-    ["industry", "働く業界はどちらですか？", "#industry", "detail"],
-    ["job-detail", "仕事のことを、もう少し教えてください。", '[name="jobDetail"]', "detail", true],
-    ["notes", "これまでの経験や、やってみたいことは？", '[name="careerNotes"]', "detail", true],
-    ["priority", "いま、大切にしたいことは？", '[name="priority"]', "detail"],
-    ["income", "年収も入れておきますか？", '[name="income"]', "advanced"],
-    ["household", "いまの暮らしに近いものは？", "#household", "advanced"],
-    ["partner", "パートナーとの暮らしについて。", '[name="partner"]', "advanced"],
-    ["children", "いま、お子さんは何人いますか？", '[name="children"]', "advanced"],
-    ["housing", "いまのお住まいは？", '[name="housing"]', "advanced"],
-    ["savings", "金融資産も入れておきますか？", '[name="savings"]', "advanced"],
-    ["goal", "どんな道を試してみたいですか？", '[name="careerGoal"]', "all"],
-    ["tone", "どんな未来の物語で遊びますか？", '[name="tone"]', "all"],
+    ["age-band", "年代", "#quick-age-band", "quick"],
+    ["age", "年齢（歳）", '[name="age"]', "detail"],
+    ["region-quick", "住んでいる地域", "#quick-region", "quick"],
+    ["municipality", "市区町村（任意）", "#municipality", "detail", true],
+    ["region", "暮らしのエリア", "#region", "detail"],
+    ["job", "仕事の分野", "#quick-job", "quick"],
+    ["occupation", "主な仕事・活動", "#occupation", "detail"],
+    ["company", "勤務先・会社名（任意）", "#company-name", "detail"],
+    ["industry", "働く業界（任意）", "#industry", "detail"],
+    ["job-detail", "具体的な仕事内容（任意）", '[name="jobDetail"]', "detail"],
+    ["notes", "職歴・やってみたいこと（任意）", '[name="careerNotes"]', "detail"],
+    ["priority", "いま大切にしたいこと", '[name="priority"]', "detail"],
+    ["income", "年収（税引き前・万円）", '[name="income"]', "advanced"],
+    ["household", "暮らしのかたち", "#household", "advanced"],
+    ["partner", "パートナー", '[name="partner"]', "advanced"],
+    ["children", "子どもの人数", '[name="children"]', "advanced"],
+    ["housing", "いまの住まい", "#housing", "advanced"],
+    ["savings", "金融資産の合計（万円）", '[name="savings"]', "advanced"],
+    ["goal", "試してみたいキャリア", '[name="careerGoal"]', "all"],
+    ["tone", "物語の雰囲気", '[name="tone"]', "all"],
   ];
   const groups = () => level() === "quick" ? [
     ["start", "いまの自分から、どんな未来へ？", ["age-band", "region-quick", "job", "goal", "tone"], []],
@@ -92,16 +92,19 @@ export function initProfileGuide({ document: doc = document, window: win = windo
   }
   function voice(input, wrapper) {
     const Rec = win.SpeechRecognition ?? win.webkitSpeechRecognition;
-    const box = el("div", "", "guide-voice"), label = el("label", "", "guide-online");
+    const box = el("div", "", "guide-voice");
+    const row = el("div", "", "guide-voice-row");
+    const label = el("label", "", "guide-online");
     const online = el("input"); online.type = "checkbox";
-    label.append(online, doc.createTextNode("オンライン音声認識を許可する（音声がブラウザ提供者へ送信される場合があります）"));
+    label.append(online, doc.createTextNode("オンライン認識を許可"));
     const button = el("button", "音声で入力", "button secondary small"); button.type = "button";
     button.dataset.voiceButton = "true";
     let applying = false;
     const note = el("p", input.tagName === "TEXTAREA" ? "押したときだけ聞き取り、今ある文章に追記します。" : "押したときだけ聞き取り、この欄を置き換えます。内容を確認して次へ進めます。", "field-note");
     note.dataset.voiceStatus = "true";
-    const settings = el("details"); settings.append(el("summary", "音声入力の説明"), note);
-    box.append(button, label, settings); wrapper.append(box);
+    const settings = el("details"); settings.append(el("summary", "説明"), note);
+    row.append(button, label);
+    box.append(row, settings); wrapper.append(box);
     if (!Rec) {
       button.disabled = true; label.hidden = true; settings.open = true;
       note.textContent = "このブラウザは音声認識に対応していません。OSやキーボードの音声入力を使えます。"; return;
@@ -151,23 +154,35 @@ export function initProfileGuide({ document: doc = document, window: win = windo
   }
   function renderBulk() {
     restore(); body.replaceChildren(); status.textContent='';
-    title.textContent='まとめて話す・書く'; byId('guide-next').hidden=true; byId('guide-back').disabled=false;
-    const text=el('textarea');text.id='guide-bulk-text';text.maxLength=6000;text.rows=4;text.setAttribute('aria-label','まとめて伝えるプロフィール');text.setAttribute('aria-describedby','guide-speaking-topics');text.placeholder='話した内容がここに入ります。直接書いたり、あとから直したりもできます。';
+    title.textContent='🎙 声・文章でまとめて入力'; byId('guide-next').hidden=true; byId('guide-back').disabled=false;
+    const text=el('textarea');text.id='guide-bulk-text';text.maxLength=6000;text.rows=4;text.setAttribute('aria-label','まとめて伝えるプロフィール');text.setAttribute('aria-describedby','guide-speaking-topics');text.placeholder='「音声で入力」を押して話すか、ここに直接入力してください（会社名や金額は省けます）';
     const topics=el('section','','guide-speaking-topics');topics.id='guide-speaking-topics';topics.setAttribute('aria-label','話すことの目安');
-    topics.append(el('p','この中のひとつからで大丈夫。順番も自由です。会社名・番地・金額は省けます。','field-note'));
+    const sample=el('div','','guide-speaking-sample');
+    sample.append(el('span','こんなふうに話せばOK（順番・言い方は自由）','guide-speaking-sample-label'),el('p','「32歳、横浜に住んでいます。IT企業でプロダクト担当をしていて、パートナーと2人暮らし。今後は外資系への転職か独立を試したいです」'));
+    topics.append(sample);
+    const topicGrid=el('div','','guide-topic-grid');
     for(const [question,hint] of [
-      ['いま、どんな仕事や活動をしていますか？','年代・おおまかな地域・仕事内容など、言える範囲で。'],
-      ['どんな暮らしをしていますか？','家族や住まいのこと。話したくないことは省いて大丈夫です。'],
-      ['これから、どんなことを試したいですか？','働き方や暮らしの希望、大切にしたいことなど。'],
-    ]){const item=el('div','','guide-speaking-topic');item.append(el('b',question),el('small',hint));topics.append(item);}
+      ['1. 年代・仕事','年代・地域・職種など、言える範囲で'],
+      ['2. 暮らし・家族','家族や住まいのこと（省略OK）'],
+      ['3. これからの希望','転職・起業・働き方など'],
+    ]){const item=el('div','','guide-speaking-topic');item.append(el('b',question),el('small',hint));topicGrid.append(item);}
+    topics.append(topicGrid);
     const more=el('details');more.append(el('summary','もっと詳しく話したいときの目安（任意）'),el('p','経験や得意なこと、業界、住まいの形、家族についての希望など。年収や金融資産も、入れたい場合だけ金額と単位を伝えられます。会社名・番地・正確な金額は必須ではありません。','field-note'));topics.append(more);
-    body.append(topics);voice(text,body);body.append(text);
-    const selectedAI=JSON.stringify(getAIInfo());const aiInfo=getAIInfo();body.append(el('p','整理に使うAI：'+(aiInfo?.provider??'未接続')+' / '+(aiInfo?.model??'AIの接続画面で設定してください')+(aiInfo?.baseURL?' / '+aiInfo.baseURL:''),'field-note'));
+    body.append(topics);
+    const composer=el('div','','guide-bulk-composer');
+    voice(text,composer);composer.append(text);
+    body.append(composer);
+    const actions=el('div','','guide-bulk-actions');
+    const selectedAI=JSON.stringify(getAIInfo());const aiInfo=getAIInfo();actions.append(el('p','整理に使うAI：'+(aiInfo?.provider??'未接続')+' / '+(aiInfo?.model??'AIの接続画面で設定してください')+(aiInfo?.baseURL?' / '+aiInfo.baseURL:''),'field-note'));
     const consent=el('input');consent.type='checkbox';consent.id='guide-extraction-consent';
-    const label=el('label');label.append(consent,doc.createTextNode('この文章を接続中のAIへ送り、項目へ整理することを許可する（APIの場合は利用枠を消費します）'));body.append(label,el('p','送るのはこの文章だけです。閉じても開始済みのAI処理の利用枠は戻りません。','field-note'));
-    const parse=el('button','内容を整理する','button');parse.type='button';body.append(parse);
+    const label=el('label','','guide-bulk-consent');label.append(consent,doc.createTextNode('この文章を接続中のAIへ送り、項目へ整理することを許可する（APIの場合は利用枠を消費します）'));actions.append(label,el('p','送るのはこの文章だけです。閉じても開始済みのAI処理の利用枠は戻りません。','field-note'));
+    const actionRow=el('div','','guide-bulk-action-row');
+    const parse=el('button','内容を整理する','button primary');parse.type='button';
+    const back=el('button','項目ごとの入力へ戻る','text-button');back.type='button';back.addEventListener('click',()=>render());
+    actionRow.append(parse,back);
+    actions.append(actionRow);
+    body.append(actions);
     const preview=el('div');preview.id='guide-bulk-preview';body.append(preview);
-    const back=el('button','項目ごとの入力へ戻る','text-button');back.type='button';back.addEventListener('click',()=>render());body.append(back);
     const invalidate=()=>{bulkRevision++;bulkController?.abort();preview.replaceChildren();status.textContent="内容が変わりました。確認してから整理し直してください。";};text.addEventListener('input',invalidate);consent.addEventListener('change',invalidate);
     parse.addEventListener('click',async()=>{
       stopVoice();preview.replaceChildren();
@@ -215,18 +230,32 @@ export function initProfileGuide({ document: doc = document, window: win = windo
     byId("guide-next").hidden = false;
     byId("guide-next").textContent = last ? "この設定で物語を始める" : "次へ →";
     if(lastApplied){const undo=el('button','直前のまとめ入力を元に戻す','text-button');undo.type='button';undo.id='guide-bulk-undo';undo.addEventListener('click',()=>{for(const r of lastApplied){const source=field(PROFILE_FIELDS[r.key].selector);if(source.value===r.after)change(source,r.before);}lastApplied=null;render();status.textContent='反映を元に戻しました。会社情報は改めて確認してください。';});body.append(undo);}
-    const bulk=el("button","まとめて話す・書く","button secondary small");bulk.type="button";bulk.id="guide-bulk-open";bulk.addEventListener("click",renderBulk);body.append(bulk);
+    const toolbar = el("div", "", "guide-toolbar");
+    toolbar.append(el("p", index === 0 ? "空欄でもOK · あとから変更できます" : "わかる範囲だけでOK · あとから変更できます", "field-note guide-toolbar-note"));
     const modeLabel = el("label", "入力の詳しさ", "guide-mode");
     const mode = el("select"); mode.id = "guide-mode"; modeLabel.htmlFor = mode.id;
     for (const [value, label] of [["quick", "簡単"], ["standard", "詳しく"], ["advanced", "家族・家計まで"]]) {
       const option = el("option", label); option.value = value; mode.append(option);
     }
-    mode.value = level(); modeLabel.append(mode); body.append(modeLabel);
+    mode.value = level(); modeLabel.append(mode); toolbar.append(modeLabel);
+    body.append(toolbar);
     mode.addEventListener("change", () => { stopVoice(); doc.querySelector(`[data-profile-level="${mode.value}"]`).click(); step = "start"; render(); });
+    if (index === 0) {
+      const voiceIntro = el("section", "", "guide-voice-intro");
+      voiceIntro.setAttribute("aria-label", "声でまとめて入力");
+      const voiceHead = el("div", "", "guide-voice-intro-head");
+      voiceHead.append(el("b", "🎙 声でまとめて入力する（任意・最初だけ）"));
+      const bulk = el("button", "🎙 声・文章でまとめて入力 →", "button secondary small"); bulk.type = "button"; bulk.id = "guide-bulk-open"; bulk.addEventListener("click", renderBulk);
+      voiceHead.append(bulk);
+      const example = el("p", "話す内容の例：「32歳、東京でIT企業のエンジニア。年収は700万円くらいで、今後は転職か起業を考えています」", "guide-voice-example");
+      const helper = el("small", "年代・仕事・暮らし・これからの希望を話すだけで、AIが各項目に自動で振り分けます。", "guide-voice-helper");
+      voiceIntro.append(voiceHead, example, helper);
+      body.append(voiceIntro);
+    }
     const group = groups().find((g) => g[0] === step);
     title.textContent = group[1];
-    body.append(el("p", "空欄でも進めます。あとから戻って変更できます。", "field-note"));
-      const grid = el("div", "", "guide-fields"); body.append(grid);
+      const card = el("div", "", "guide-card");
+      const grid = el("div", "", "guide-fields"); card.append(grid); body.append(card);
       const extra = el("details"); extra.dataset.guideExtra = "true";
       extra.append(el("summary", "もう少し詳しく（任意）"));
       const extraGrid = el("div", "", "guide-fields"); extra.append(extraGrid);
@@ -245,7 +274,9 @@ export function initProfileGuide({ document: doc = document, window: win = windo
         if (definition[4]) voice(input, wrapper);
         if (definition[0] === "company" && visible(definition)) {
           move(byId("company-search")); move(byId("company-research-panel"));
-          wrapper.append(byId("company-search"), byId("company-research-panel"));
+          const companyRow = el("div", "", "guide-company-row");
+          companyRow.append(input, byId("company-search"));
+          wrapper.append(companyRow, byId("company-research-panel"));
           for (const control of byId("company-research-panel").querySelectorAll("input,select,textarea")) control.disabled = false;
         }
       }
